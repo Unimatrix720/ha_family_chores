@@ -12,14 +12,18 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.util import dt as dt_util
 
 from .const import STATUSES
-from .entity import ChoresEntity, child_device, general_device, settings_device
+from .entity import ChoresEntity, child_device, general_device, kid_chores_device, settings_device
 from .manager import ChoresManager, gkey, kkey
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry,
                             add: AddConfigEntryEntitiesCallback) -> None:
     m: ChoresManager = entry.runtime_data
-    add([Status(m), LastPayout(m), GeneralPoints(m)])
+    add([Status(m), LastPayout(m)])
+    if m.general_sub_id:
+        add([GeneralPoints(m)], config_subentry_id=m.general_sub_id)
+    if m.kid_sub_id:
+        add([KidChoresSummary(m)], config_subentry_id=m.kid_sub_id)
     for slug, child in m.children.items():
         add([Points(m, slug), Earnings(m, slug), Total(m, slug)], config_subentry_id=child.subentry_id)
 
@@ -39,6 +43,24 @@ class GeneralPoints(ChoresEntity, SensorEntity):
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
         return {"done": [g.name for g in self.m.general.values() if self.m.is_done(gkey(g.slug))]}
+
+
+class KidChoresSummary(ChoresEntity, SensorEntity):
+    """Read-only list of the kid chores and who has each (gives the Kid Chores device an entity)."""
+
+    _attr_icon = "mdi:format-list-checks"
+    _attr_native_unit_of_measurement = "chores"
+
+    def __init__(self, m: ChoresManager) -> None:
+        super().__init__(m, "sensor", "kid_chores", "kid_chores", "Kid chores", kid_chores_device(m))
+
+    @property
+    def native_value(self) -> int:
+        return len(self.m.kid_chores)
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        return {c.name: [self.m.children[k].name for k in c.kids] for c in self.m.kid_chores.values()}
 
 
 class _ChildSensor(ChoresEntity, SensorEntity):
@@ -75,6 +97,7 @@ class Earnings(_ChildSensor):
     kind, label = "earnings", "Earnings today"
     _attr_icon = "mdi:cash"
     _attr_native_unit_of_measurement = "$"
+    _attr_state_class = SensorStateClass.MEASUREMENT
     _attr_suggested_display_precision = 2
 
     def __init__(self, m: ChoresManager, child: str) -> None:
@@ -90,6 +113,7 @@ class Total(_ChildSensor):
     kind, label = "total", "Bank + today"
     _attr_icon = "mdi:piggy-bank-outline"
     _attr_native_unit_of_measurement = "$"
+    _attr_state_class = SensorStateClass.MEASUREMENT
     _attr_suggested_display_precision = 2
 
     @property

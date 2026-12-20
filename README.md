@@ -26,15 +26,19 @@ Needs Home Assistant 2025.3 or newer. The integration icon shows on 2026.3 or ne
 
 ## Set it up
 
-On the integration's page:
+The integration's page shows one row per part of the chart:
 
-- **+ Add child**: name, cents per point (14 = $0.14) and a starting bank.
-- **+ Add general chore**: name, icon and points.
-- **+ Add kid chore**: name, icon, points, and which kids get it. Choose **All kids** and children you add later get it too.
+| Row | Device | ⚙ (gear) |
+|---|---|---|
+| **HA Family Chores** | Settings | **Configure** → notifications |
+| **General Chores** | General Chores | **Add / Edit / Remove a general chore** (name, icon, points) |
+| **Kid Chores** | Kid Chores (lists the kid chores and who has each) | **Add / Edit / Remove a kid chore**. Pick **All kids** (children added later get it too) or only some kids; Edit lets you untick a kid |
+| **One per child** | That child | Rename |
 
-Each child and chore has a ⋮ menu with **Reconfigure** (rename it, change its icon, untick a kid) and **Delete**. Renaming keeps the entity IDs, so your dashboards keep working. Deleting a child saves their bank, tokens and history to an archive first.
-
-Points weights and $ per point are only starting values. Change them afterwards in each device's **Configuration** section.
+- **+ Add child** (bottom of the page): name, cents per point (14 = $0.14) and a starting bank. The **+ Add general chores / kid chores** buttons there only say "already set up". Use those rows' gears instead.
+- Renaming keeps entity IDs, so dashboards keep working.
+- Deleting a child (⋮ → Delete) saves their bank, tokens and history to an archive first.
+- Points weights and $ per point are only starting values. Change them afterwards in each device's **Configuration** section.
 
 ### Notifications
 

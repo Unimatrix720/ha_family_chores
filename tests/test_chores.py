@@ -31,16 +31,49 @@ def sub(kind, data, title):
     return {"subentry_type": kind, "data": data, "title": title, "unique_id": f"{kind}_{data['slug']}"}
 
 
-def base_subs():
+KITCHEN = {"name": "Kitchen", "slug": "kitchen", "icon": "mdi:stove", "weight": 2}
+MAKE_BED = {"name": "Make Bed", "slug": "make_bed", "icon": "mdi:bed", "weight": 1, "kids": ["all"]}
+MOW = {"name": "Mow Lawn", "slug": "mow_lawn", "icon": "mdi:mower", "weight": 3, "kids": ["trustin"]}
+
+
+def children():
     return [
         sub("child", {"name": "Trustin", "slug": "trustin", "rate_cents": 14, "start_bank": 10}, "Trustin"),
         sub("child", {"name": "Faith", "slug": "faith", "rate_cents": 12, "start_bank": 0}, "Faith"),
-        sub("general_chore", {"name": "Kitchen", "slug": "kitchen", "icon": "mdi:stove", "weight": 2}, "Kitchen"),
-        sub("kid_chore", {"name": "Make Bed", "slug": "make_bed", "icon": "mdi:bed", "weight": 1, "kids": ["all"]},
-            "Make Bed"),
-        sub("kid_chore", {"name": "Mow Lawn", "slug": "mow_lawn", "icon": "mdi:mower", "weight": 3,
-                          "kids": ["trustin"]}, "Mow Lawn"),
     ]
+
+
+def base_subs():
+    return children() + [
+        {"subentry_type": "general_chores", "data": {"chores": [KITCHEN]}, "title": "General Chores",
+         "unique_id": "general_chores"},
+        {"subentry_type": "kid_chores", "data": {"chores": [MAKE_BED, MOW]}, "title": "Kid Chores",
+         "unique_id": "kid_chores"},
+    ]
+
+
+def old_subs():
+    """The 0.1.0 layout: one subentry per chore."""
+    return children() + [sub("general_chore", KITCHEN, "Kitchen"), sub("kid_chore", MAKE_BED, "Make Bed"),
+                         sub("kid_chore", MOW, "Mow Lawn")]
+
+
+def fixed(entry, kind):
+    return next(s for s in entry.subentries.values() if s.subentry_type == kind)
+
+
+async def chore_flow(hass, entry, kind, step, first=None, second=None):
+    """Open the fixed entry's gear, pick a menu item and fill in its form(s)."""
+    r = await hass.config_entries.subentries.async_init(
+        (entry.entry_id, kind),
+        context={"source": config_entries.SOURCE_RECONFIGURE, "subentry_id": fixed(entry, kind).subentry_id})
+    assert r["type"] is FlowResultType.MENU
+    r = await hass.config_entries.subentries.async_configure(r["flow_id"], {"next_step_id": step})
+    r = await hass.config_entries.subentries.async_configure(r["flow_id"], first)
+    if second is not None:
+        r = await hass.config_entries.subentries.async_configure(r["flow_id"], second)
+    await hass.async_block_till_done()
+    return r
 
 
 async def setup(hass: HomeAssistant, options=None, subs=None, data=None) -> MockConfigEntry:
@@ -92,8 +125,9 @@ async def test_entities_and_points(hass: HomeAssistant) -> None:
     assert float(val(hass, "sensor.family_chores_trustin_total")) == 11.12
 
     dev = dr.async_get(hass)
-    names = {d.name for d in dev.devices.values() if any(i[0] == DOMAIN for i in d.identifiers)}
-    assert names == {"HA Family Chores", "General Chores", "Trustin", "Faith"}
+    ours = [d for d in dev.devices.values() if any(i[0] == DOMAIN for i in d.identifiers)]
+    assert {d.name for d in ours} == {"HA Family Chores", "General Chores", "Kid Chores", "Trustin", "Faith"}
+    assert hass.states.get("sensor.family_chores_kid_chores").attributes["Mow Lawn"] == ["Trustin"]
     assert hass.states.get("switch.family_chores_trustin_make_bed").name == "Trustin Make Bed"
 
 
@@ -287,32 +321,100 @@ async def test_add_child_gets_all_kid_chores(hass: HomeAssistant) -> None:
 
 async def test_add_kid_chore_for_picked_kids(hass: HomeAssistant) -> None:
     entry = await setup(hass)
-    r = await hass.config_entries.subentries.async_init((entry.entry_id, "kid_chore"),
-                                                        context={"source": config_entries.SOURCE_USER})
-    r = await hass.config_entries.subentries.async_configure(r["flow_id"], {
-        "name": "Feed Dog", "icon": "mdi:dog", "weight": 2, "kids": ["faith"]})
-    assert r["type"] is FlowResultType.CREATE_ENTRY
-    await hass.async_block_till_done()
+    r = await chore_flow(hass, entry, "kid_chores", "add",
+                         {"name": "Feed Dog", "icon": "mdi:dog", "weight": 2, "kids": ["faith"]})
+    assert r["type"] is FlowResultType.ABORT and r["reason"] == "reconfigure_successful"
     assert hass.states.get("switch.family_chores_faith_feed_dog")
     assert hass.states.get("switch.family_chores_trustin_feed_dog") is None
     assert val(hass, "number.family_chores_faith_feed_dog_weight") == "2.0"
+    # Same name again
+    r = await chore_flow(hass, entry, "kid_chores", "add", {"name": "feed dog", "weight": 1, "kids": ["all"]})
+    assert r["errors"] == {"name": "already_exists"}
 
 
-async def test_untick_kid_and_delete_chore(hass: HomeAssistant) -> None:
+async def test_add_and_remove_general_chore(hass: HomeAssistant) -> None:
     entry = await setup(hass)
-    sub_id = next(s.subentry_id for s in entry.subentries.values() if s.data["slug"] == "make_bed")
-    r = await hass.config_entries.subentries.async_init(
-        (entry.entry_id, "kid_chore"), context={"source": config_entries.SOURCE_RECONFIGURE, "subentry_id": sub_id})
-    r = await hass.config_entries.subentries.async_configure(r["flow_id"], {
-        "name": "Make Bed", "icon": "mdi:bed", "kids": ["trustin"]})
-    assert r["type"] is FlowResultType.ABORT
-    await hass.async_block_till_done()
+    await chore_flow(hass, entry, "general_chores", "add", {"name": "Playroom", "icon": "mdi:slide", "weight": 1})
+    assert hass.states.get("switch.family_chores_general_playroom")
+    await chore_flow(hass, entry, "general_chores", "remove", {"chore": "playroom"})
+    assert er.async_get(hass).async_get("switch.family_chores_general_playroom") is None
+    assert hass.states.get("switch.family_chores_general_kitchen")
+
+
+async def test_untick_kid_and_remove_chore(hass: HomeAssistant) -> None:
+    entry = await setup(hass)
+    await chore_flow(hass, entry, "kid_chores", "edit", {"chore": "make_bed"},
+                     {"name": "Make Bed", "icon": "mdi:bed", "kids": ["trustin"]})
     ent = er.async_get(hass)
     assert ent.async_get("switch.family_chores_faith_make_bed") is None
     assert hass.states.get("switch.family_chores_trustin_make_bed")
-    hass.config_entries.async_remove_subentry(entry, sub_id)
-    await hass.async_block_till_done()
+    await chore_flow(hass, entry, "kid_chores", "remove", {"chore": "make_bed"})
     assert ent.async_get("switch.family_chores_trustin_make_bed") is None
+
+
+async def test_rename_keeps_entity_id(hass: HomeAssistant) -> None:
+    entry = await setup(hass)
+    await chore_flow(hass, entry, "general_chores", "edit", {"chore": "kitchen"},
+                     {"name": "Kitchen & Counters", "icon": "mdi:stove"})
+    assert hass.states.get("switch.family_chores_general_kitchen").name == "General Chores Kitchen & Counters"
+
+
+async def test_each_device_under_one_entry(hass: HomeAssistant) -> None:
+    """HA lists a device under one subentry only — every device must belong to exactly one."""
+    entry = await setup(hass)
+    await chore_flow(hass, entry, "general_chores", "add", {"name": "Playroom", "weight": 1})
+    await chore_flow(hass, entry, "kid_chores", "add", {"name": "Reading", "weight": 1, "kids": ["trustin"]})
+    for d in dr.async_get(hass).devices.values():
+        if any(i[0] == DOMAIN for i in d.identifiers):
+            assert len(d.config_entries_subentries[entry.entry_id]) == 1, d.name
+    kinds = {fixed(entry, "general_chores").subentry_id: "General Chores",
+             fixed(entry, "kid_chores").subentry_id: "Kid Chores"}
+    kinds |= {s.subentry_id: s.title for s in entry.subentries.values() if s.subentry_type == "child"}
+    for d in dr.async_get(hass).devices.values():
+        sub_id = next(iter(d.config_entries_subentries.get(entry.entry_id, {None})))
+        if sub_id:
+            assert kinds[sub_id] == d.name
+
+
+async def test_fixed_entries_made_and_add_button_aborts(hass: HomeAssistant) -> None:
+    entry = await setup(hass, subs=[])
+    assert fixed(entry, "general_chores") and fixed(entry, "kid_chores")
+    r = await hass.config_entries.subentries.async_init((entry.entry_id, "kid_chores"),
+                                                        context={"source": config_entries.SOURCE_USER})
+    assert r["type"] is FlowResultType.ABORT and r["reason"] == "already_configured"
+
+
+async def test_migrates_010_layout(hass: HomeAssistant) -> None:
+    entry = MockConfigEntry(domain=DOMAIN, title="HA Family Chores", subentries_data=old_subs())
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    await turn(hass, "switch.family_chores_trustin_mow_lawn")
+    assert {s.subentry_type for s in entry.subentries.values()} == {"child", "general_chores", "kid_chores"}
+    assert [c["slug"] for c in fixed(entry, "kid_chores").data["chores"]] == ["make_bed", "mow_lawn"]
+    assert hass.states.get("switch.family_chores_general_kitchen")
+    assert val(hass, "switch.family_chores_trustin_mow_lawn") == "on"
+    for d in dr.async_get(hass).devices.values():
+        if any(i[0] == DOMAIN for i in d.identifiers):
+            assert len(d.config_entries_subentries[entry.entry_id]) == 1, d.name
+
+
+async def test_migration_keeps_registry_entries(hass: HomeAssistant) -> None:
+    """A 0.1.0 install upgraded in place keeps its entity registry entries (and their IDs)."""
+    entry = MockConfigEntry(domain=DOMAIN, title="HA Family Chores", subentries_data=old_subs())
+    entry.add_to_hass(hass)
+    ent = er.async_get(hass)
+    old = {s.data.get("slug"): s.subentry_id for s in entry.subentries.values()}
+    reg = ent.async_get_or_create("switch", DOMAIN, f"{entry.entry_id}_k:mow_lawn:trustin_switch",
+                                  config_entry=entry, config_subentry_id=old["mow_lawn"],
+                                  suggested_object_id="family_chores_trustin_mow_lawn")
+    ent.async_update_entity(reg.entity_id, name="Mow the lawn")
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    after = ent.async_get("switch.family_chores_trustin_mow_lawn")
+    assert after and after.name == "Mow the lawn"
+    assert after.config_subentry_id == next(s.subentry_id for s in entry.subentries.values()
+                                            if s.data.get("slug") == "trustin")
 
 
 async def test_delete_child_archives(hass: HomeAssistant) -> None:
@@ -327,18 +429,6 @@ async def test_delete_child_archives(hass: HomeAssistant) -> None:
     assert not devs
     archive = entry.runtime_data.data["archive"]
     assert archive[-1]["name"] == "Trustin" and archive[-1]["bank"] == 10
-
-
-async def test_rename_keeps_entity_id(hass: HomeAssistant) -> None:
-    entry = await setup(hass)
-    sub_id = next(s.subentry_id for s in entry.subentries.values() if s.data["slug"] == "kitchen")
-    r = await hass.config_entries.subentries.async_init(
-        (entry.entry_id, "general_chore"), context={"source": config_entries.SOURCE_RECONFIGURE,
-                                                    "subentry_id": sub_id})
-    await hass.config_entries.subentries.async_configure(r["flow_id"], {"name": "Kitchen & Counters",
-                                                                        "icon": "mdi:stove"})
-    await hass.async_block_till_done()
-    assert hass.states.get("switch.family_chores_general_kitchen").name == "General Chores Kitchen & Counters"
 
 
 async def test_values_survive_reload(hass: HomeAssistant) -> None:

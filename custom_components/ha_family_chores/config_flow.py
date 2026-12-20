@@ -23,6 +23,7 @@ from homeassistant.util import slugify
 
 from .const import (
     ALL_KIDS,
+    CONF_CHORES,
     CONF_ICON,
     CONF_KIDS,
     CONF_NAME,
@@ -44,7 +45,7 @@ from .const import (
     SET_PAYOUT_TIME,
     SUB_CHILD,
     SUB_GENERAL,
-    SUB_KID_CHORE,
+    SUB_KID_CHORES,
 )
 
 RESERVED = {"general", "pay", "payout", "approval", "approved", "reminder", "require", "only", "auto",
@@ -122,14 +123,14 @@ def find_old_setup(hass: HomeAssistant) -> dict[str, Any] | None:
         subs.append(ConfigSubentryData(subentry_type=SUB_CHILD, title=name, unique_id=f"{SUB_CHILD}_{kid}",
                                        data={CONF_NAME: name, CONF_SLUG: kid,
                                              CONF_RATE_CENTS: round(rate * 100, 2), CONF_START_BANK: 0}))
-    for g in general:
-        subs.append(ConfigSubentryData(subentry_type=SUB_GENERAL, title=g[CONF_NAME],
-                                       unique_id=f"{SUB_GENERAL}_{g[CONF_SLUG]}", data=g))
-    for slug, c in kid_chores.items():
+    subs.append(ConfigSubentryData(subentry_type=SUB_GENERAL, title="General Chores", unique_id=SUB_GENERAL,
+                                   data={CONF_CHORES: general}))
+    kid_list = []
+    for c in kid_chores.values():
         who = [ALL_KIDS] if set(c["kids"]) == set(kids) else c["kids"]
-        data = {k: v for k, v in c.items() if k != "kids"} | {CONF_KIDS: who}
-        subs.append(ConfigSubentryData(subentry_type=SUB_KID_CHORE, title=c[CONF_NAME],
-                                       unique_id=f"{SUB_KID_CHORE}_{slug}", data=data))
+        kid_list.append({k: v for k, v in c.items() if k != "kids"} | {CONF_KIDS: who})
+    subs.append(ConfigSubentryData(subentry_type=SUB_KID_CHORES, title="Kid Chores", unique_id=SUB_KID_CHORES,
+                                   data={CONF_CHORES: kid_list}))
     return {"subentries": subs, "seed": seed, "kids": kids, "general": len(general), "kid_chores": len(kid_chores),
             "bank": sum(seed["bank"].values())}
 
@@ -174,7 +175,7 @@ class FamilyChoresConfigFlow(ConfigFlow, domain=DOMAIN):
     @classmethod
     @callback
     def async_get_supported_subentry_types(cls, config_entry: ConfigEntry) -> dict[str, type[ConfigSubentryFlow]]:
-        return {SUB_CHILD: ChildFlow, SUB_GENERAL: GeneralChoreFlow, SUB_KID_CHORE: KidChoreFlow}
+        return {SUB_CHILD: ChildFlow, SUB_GENERAL: GeneralChoresFlow, SUB_KID_CHORES: KidChoresFlow}
 
 
 # ── Configure → notifications ───────────────────────────────────────────
@@ -250,85 +251,107 @@ class ChildFlow(_Base):
             vol.Required(CONF_NAME, default=sub.data[CONF_NAME]): NAME_SEL}))
 
 
-class GeneralChoreFlow(_Base):
-    kind = SUB_GENERAL
+class _ChoreListFlow(_Base):
+    """The fixed General Chores / Kid Chores entry: its gear opens Add / Edit / Remove."""
+
+    with_kids = False
+
+    def __init__(self) -> None:
+        super().__init__()
+        self._editing: str | None = None
 
     async def async_step_user(self, user_input: dict[str, Any] | None = None) -> SubentryFlowResult:
-        errors: dict[str, str] = {}
-        if user_input is not None:
-            name = user_input[CONF_NAME].strip()
-            slug = slugify(name)
-            if not slug:
-                errors[CONF_NAME] = "bad_name"
-            elif self._taken(slug):
-                errors[CONF_NAME] = "already_exists"
-            else:
-                return self.async_create_entry(title=name, unique_id=f"{SUB_GENERAL}_{slug}", data={
-                    CONF_NAME: name, CONF_SLUG: slug, CONF_ICON: user_input.get(CONF_ICON) or DEFAULT_ICON,
-                    CONF_WEIGHT: float(user_input[CONF_WEIGHT])})
-        return self.async_show_form(step_id="user", errors=errors, data_schema=vol.Schema({
-            vol.Required(CONF_NAME): NAME_SEL,
-            vol.Optional(CONF_ICON, default=DEFAULT_ICON): ICON_SEL,
-            vol.Required(CONF_WEIGHT, default=1): WEIGHT_SEL,
-        }))
+        # The entry is made automatically; the "+ Add" button only lands here if it already exists.
+        if any(s.subentry_type == self.kind for s in self._get_entry().subentries.values()):
+            return self.async_abort(reason="already_configured")
+        return self.async_create_entry(title=self.title_text, unique_id=self.kind, data={CONF_CHORES: []})
 
-    async def async_step_reconfigure(self, user_input: dict[str, Any] | None = None) -> SubentryFlowResult:
+    def _chores(self) -> list[dict[str, Any]]:
+        return [dict(c) for c in self._get_reconfigure_subentry().data.get(CONF_CHORES, [])]
+
+    def _save(self, chores: list[dict[str, Any]]) -> SubentryFlowResult:
         sub = self._get_reconfigure_subentry()
-        if user_input is not None:
-            name = user_input[CONF_NAME].strip() or sub.data[CONF_NAME]
-            return self.async_update_and_abort(self._get_entry(), sub, title=name, data={
-                **sub.data, CONF_NAME: name, CONF_ICON: user_input.get(CONF_ICON) or DEFAULT_ICON})
-        return self.async_show_form(step_id="reconfigure", data_schema=vol.Schema({
-            vol.Required(CONF_NAME, default=sub.data[CONF_NAME]): NAME_SEL,
-            vol.Optional(CONF_ICON, default=sub.data.get(CONF_ICON, DEFAULT_ICON)): ICON_SEL}))
+        return self.async_update_and_abort(self._get_entry(), sub, data={**sub.data, CONF_CHORES: chores})
 
-
-class KidChoreFlow(_Base):
-    kind = SUB_KID_CHORE
+    def _pick(self) -> selector.SelectSelector:
+        return selector.SelectSelector(selector.SelectSelectorConfig(
+            options=[selector.SelectOptionDict(value=c[CONF_SLUG], label=c[CONF_NAME]) for c in self._chores()],
+            mode=selector.SelectSelectorMode.DROPDOWN))
 
     def _kids_selector(self) -> selector.SelectSelector:
         return selector.SelectSelector(selector.SelectSelectorConfig(
             options=[selector.SelectOptionDict(value=ALL_KIDS, label="All kids (and kids added later)")]
             + self._children(), multiple=True, mode=selector.SelectSelectorMode.LIST))
 
-    async def async_step_user(self, user_input: dict[str, Any] | None = None) -> SubentryFlowResult:
+    async def async_step_reconfigure(self, user_input: dict[str, Any] | None = None) -> SubentryFlowResult:
+        options = ["add", "edit", "remove"] if self._chores() else ["add"]
+        return self.async_show_menu(step_id="reconfigure", menu_options=options)
+
+    async def async_step_add(self, user_input: dict[str, Any] | None = None) -> SubentryFlowResult:
         errors: dict[str, str] = {}
         if user_input is not None:
             name = user_input[CONF_NAME].strip()
             slug = slugify(name)
+            chores = self._chores()
             kids = list(user_input.get(CONF_KIDS) or [])
             if not slug:
                 errors[CONF_NAME] = "bad_name"
-            elif self._taken(slug):
+            elif any(c[CONF_SLUG] == slug for c in chores):
                 errors[CONF_NAME] = "already_exists"
-            elif not kids:
+            elif self.with_kids and not kids:
                 errors[CONF_KIDS] = "no_kids"
             else:
-                return self.async_create_entry(title=name, unique_id=f"{SUB_KID_CHORE}_{slug}", data={
-                    CONF_NAME: name, CONF_SLUG: slug, CONF_ICON: user_input.get(CONF_ICON) or DEFAULT_ICON,
-                    CONF_WEIGHT: float(user_input[CONF_WEIGHT]),
-                    CONF_KIDS: [ALL_KIDS] if ALL_KIDS in kids else kids})
-        return self.async_show_form(step_id="user", errors=errors, data_schema=vol.Schema({
-            vol.Required(CONF_NAME): NAME_SEL,
-            vol.Optional(CONF_ICON, default=DEFAULT_ICON): ICON_SEL,
-            vol.Required(CONF_WEIGHT, default=1): WEIGHT_SEL,
-            vol.Required(CONF_KIDS, default=[ALL_KIDS]): self._kids_selector(),
-        }))
+                chore = {CONF_NAME: name, CONF_SLUG: slug, CONF_ICON: user_input.get(CONF_ICON) or DEFAULT_ICON,
+                         CONF_WEIGHT: float(user_input[CONF_WEIGHT])}
+                if self.with_kids:
+                    chore[CONF_KIDS] = [ALL_KIDS] if ALL_KIDS in kids else kids
+                return self._save(chores + [chore])
+        schema = {vol.Required(CONF_NAME): NAME_SEL,
+                  vol.Optional(CONF_ICON, default=DEFAULT_ICON): ICON_SEL,
+                  vol.Required(CONF_WEIGHT, default=1): WEIGHT_SEL}
+        if self.with_kids:
+            schema[vol.Required(CONF_KIDS, default=[ALL_KIDS])] = self._kids_selector()
+        return self.async_show_form(step_id="add", errors=errors, data_schema=vol.Schema(schema))
 
-    async def async_step_reconfigure(self, user_input: dict[str, Any] | None = None) -> SubentryFlowResult:
-        sub = self._get_reconfigure_subentry()
+    async def async_step_edit(self, user_input: dict[str, Any] | None = None) -> SubentryFlowResult:
+        if user_input is not None:
+            self._editing = user_input["chore"]
+            return await self.async_step_edit_chore()
+        return self.async_show_form(step_id="edit", data_schema=vol.Schema({vol.Required("chore"): self._pick()}))
+
+    async def async_step_edit_chore(self, user_input: dict[str, Any] | None = None) -> SubentryFlowResult:
+        chores = self._chores()
+        chore = next(c for c in chores if c[CONF_SLUG] == self._editing)
         errors: dict[str, str] = {}
         if user_input is not None:
             kids = list(user_input.get(CONF_KIDS) or [])
-            if not kids:
+            if self.with_kids and not kids:
                 errors[CONF_KIDS] = "no_kids"
             else:
-                name = user_input[CONF_NAME].strip() or sub.data[CONF_NAME]
-                return self.async_update_and_abort(self._get_entry(), sub, title=name, data={
-                    **sub.data, CONF_NAME: name, CONF_ICON: user_input.get(CONF_ICON) or DEFAULT_ICON,
-                    CONF_KIDS: [ALL_KIDS] if ALL_KIDS in kids else kids})
-        return self.async_show_form(step_id="reconfigure", errors=errors, data_schema=vol.Schema({
-            vol.Required(CONF_NAME, default=sub.data[CONF_NAME]): NAME_SEL,
-            vol.Optional(CONF_ICON, default=sub.data.get(CONF_ICON, DEFAULT_ICON)): ICON_SEL,
-            vol.Required(CONF_KIDS, default=list(sub.data.get(CONF_KIDS) or [ALL_KIDS])): self._kids_selector(),
-        }))
+                chore[CONF_NAME] = user_input[CONF_NAME].strip() or chore[CONF_NAME]
+                chore[CONF_ICON] = user_input.get(CONF_ICON) or DEFAULT_ICON
+                if self.with_kids:
+                    chore[CONF_KIDS] = [ALL_KIDS] if ALL_KIDS in kids else kids
+                return self._save(chores)
+        schema = {vol.Required(CONF_NAME, default=chore[CONF_NAME]): NAME_SEL,
+                  vol.Optional(CONF_ICON, default=chore.get(CONF_ICON, DEFAULT_ICON)): ICON_SEL}
+        if self.with_kids:
+            schema[vol.Required(CONF_KIDS, default=list(chore.get(CONF_KIDS) or [ALL_KIDS]))] = self._kids_selector()
+        return self.async_show_form(step_id="edit_chore", errors=errors, data_schema=vol.Schema(schema),
+                                    description_placeholders={"chore": chore[CONF_NAME]})
+
+    async def async_step_remove(self, user_input: dict[str, Any] | None = None) -> SubentryFlowResult:
+        if user_input is not None:
+            return self._save([c for c in self._chores() if c[CONF_SLUG] != user_input["chore"]])
+        return self.async_show_form(step_id="remove", data_schema=vol.Schema({vol.Required("chore"): self._pick()}))
+
+
+class GeneralChoresFlow(_ChoreListFlow):
+    kind = SUB_GENERAL
+    title_text = "General Chores"
+
+
+class KidChoresFlow(_ChoreListFlow):
+    kind = SUB_KID_CHORES
+    title_text = "Kid Chores"
+    with_kids = True

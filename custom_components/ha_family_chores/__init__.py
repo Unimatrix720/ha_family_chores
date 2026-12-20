@@ -22,6 +22,7 @@ from homeassistant.helpers.typing import ConfigType
 from .const import DOMAIN, OLD_AUTOMATION_IDS, OPT_APPROVERS, SET_REQUIRE_APPROVAL
 from .entity import expected_devices, expected_unique_ids
 from .manager import ChoresManager
+from .migrate import async_prepare_subentries
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -37,6 +38,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ChoresConfigEntry) -> bool:
+    async_prepare_subentries(hass, entry)
     m = ChoresManager(hass, entry)
     await m.async_load()
     entry.runtime_data = m

@@ -23,9 +23,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry,
             config_subentry_id=g.subentry_id)
     for slug, child in m.children.items():
         add([Rate(m, slug), Bank(m, slug), Tokens(m, slug), Extra(m, slug)], config_subentry_id=child.subentry_id)
-    for chore in m.kid_chores.values():
+    for c, child in m.children.items():
         add([Weight(m, kkey(chore.slug, c), f"{c}_{chore.slug}_weight", f"{chore.name} weight", child_device(m, c))
-             for c in chore.kids], config_subentry_id=chore.subentry_id)
+             for chore in m.kid_chores_for(c)], config_subentry_id=child.subentry_id)
 
 
 class Weight(ChoresEntity, NumberEntity):

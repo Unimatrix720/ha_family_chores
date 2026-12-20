@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.1
+- **New layout on the integration page:** one **General Chores** row and one **Kid Chores** row, each with a ⚙ menu to add, edit or remove chores, instead of one row per chore. In 0.1.0, the child and General Chores devices jumped to whichever chore was added last.
+- Each child's chore switches and weights now belong to that child's row, so every device sits under exactly one row.
+- A **Kid Chores** device with a sensor listing each kid chore and who has it.
+- Earnings today and Bank + today now record long-term statistics (history graphs).
+- Upgrading from 0.1.0 converts the chore rows automatically. Entity IDs, names, values and dashboards are unchanged.
+
 ## 0.1.0 — first pre-release
 - A device per child, a General Chores device and an HA Family Chores settings device.
 - Add, rename and delete children, general chores and kid chores from the integration page (subentries). Kid chores can go to all kids (and kids added later) or to picked kids.

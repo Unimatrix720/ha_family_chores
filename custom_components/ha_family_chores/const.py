@@ -4,7 +4,7 @@ from __future__ import annotations
 
 DOMAIN = "ha_family_chores"
 NAME = "HA Family Chores"
-VERSION = "0.1.0"
+VERSION = "0.1.1"
 PREFIX = "family_chores"          # every entity ID starts with this
 
 STORAGE_VERSION = 1
@@ -12,9 +12,12 @@ STORAGE_KEY = DOMAIN
 
 # Subentry types
 SUB_CHILD = "child"
-SUB_GENERAL = "general_chore"
-SUB_KID_CHORE = "kid_chore"
+SUB_GENERAL = "general_chores"     # one fixed entry holding every general chore
+SUB_KID_CHORES = "kid_chores"      # one fixed entry holding every kid chore
+OLD_SUB_GENERAL = "general_chore"  # 0.1.0: one entry per chore (converted on startup)
+OLD_SUB_KID_CHORE = "kid_chore"
 ALL_KIDS = "all"
+CONF_CHORES = "chores"
 
 # Subentry data keys
 CONF_NAME = "name"

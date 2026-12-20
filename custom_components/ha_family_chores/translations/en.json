@@ -61,14 +61,23 @@
         "reconfigure_successful": "Saved."
       }
     },
-    "general_chore": {
-      "title": "General chore",
-      "entry_type": "General chore",
+    "general_chores": {
+      "title": "General Chores",
+      "entry_type": "General Chores",
       "initiate_flow": {
-        "user": "Add general chore"
+        "user": "Add general chores",
+        "reconfigure": "Edit general chores"
       },
       "step": {
-        "user": {
+        "reconfigure": {
+          "title": "General Chores",
+          "menu_options": {
+            "add": "Add a general chore",
+            "edit": "Edit a general chore",
+            "remove": "Remove a general chore"
+          }
+        },
+        "add": {
           "title": "Add a general chore",
           "description": "A shared chore. When it's checked, every kid gets its points.",
           "data": {
@@ -77,12 +86,25 @@
             "weight": "Points"
           }
         },
-        "reconfigure": {
-          "title": "Edit general chore",
+        "edit": {
+          "title": "Edit a general chore",
+          "data": {
+            "chore": "Chore"
+          }
+        },
+        "edit_chore": {
+          "title": "Edit {chore}",
           "description": "Change the points on the General Chores device.",
           "data": {
             "name": "Name",
             "icon": "Icon"
+          }
+        },
+        "remove": {
+          "title": "Remove a general chore",
+          "description": "Its switches and points are removed.",
+          "data": {
+            "chore": "Chore"
           }
         }
       },
@@ -91,17 +113,27 @@
         "already_exists": "There's already a general chore with that name."
       },
       "abort": {
-        "reconfigure_successful": "Saved."
+        "reconfigure_successful": "Saved.",
+        "already_configured": "General Chores is already set up — use its ⚙ to add, edit or remove chores."
       }
     },
-    "kid_chore": {
-      "title": "Kid chore",
-      "entry_type": "Kid chore",
+    "kid_chores": {
+      "title": "Kid Chores",
+      "entry_type": "Kid Chores",
       "initiate_flow": {
-        "user": "Add kid chore"
+        "user": "Add kid chores",
+        "reconfigure": "Edit kid chores"
       },
       "step": {
-        "user": {
+        "reconfigure": {
+          "title": "Kid Chores",
+          "menu_options": {
+            "add": "Add a kid chore",
+            "edit": "Edit a kid chore",
+            "remove": "Remove a kid chore"
+          }
+        },
+        "add": {
           "title": "Add a kid chore",
           "description": "Each kid you pick gets their own copy. Pick All kids and kids added later get it too.",
           "data": {
@@ -111,13 +143,26 @@
             "kids": "Kids"
           }
         },
-        "reconfigure": {
-          "title": "Edit kid chore",
+        "edit": {
+          "title": "Edit a kid chore",
+          "data": {
+            "chore": "Chore"
+          }
+        },
+        "edit_chore": {
+          "title": "Edit {chore}",
           "description": "Untick a kid to remove the chore from them. Change the points on each child's device.",
           "data": {
             "name": "Name",
             "icon": "Icon",
             "kids": "Kids"
+          }
+        },
+        "remove": {
+          "title": "Remove a kid chore",
+          "description": "Its switches and points are removed from every kid.",
+          "data": {
+            "chore": "Chore"
           }
         }
       },
@@ -127,7 +172,8 @@
         "no_kids": "Pick at least one kid."
       },
       "abort": {
-        "reconfigure_successful": "Saved."
+        "reconfigure_successful": "Saved.",
+        "already_configured": "Kid Chores is already set up — use its ⚙ to add, edit or remove chores."
       }
     }
   },

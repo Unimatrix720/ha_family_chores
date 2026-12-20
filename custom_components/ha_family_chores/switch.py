@@ -28,9 +28,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry,
     for g in m.general.values():
         add([ChoreSwitch(m, gkey(g.slug), f"general_{g.slug}", g.name, g.icon, general_device(m))],
             config_subentry_id=g.subentry_id)
-    for chore in m.kid_chores.values():
+    for c, child in m.children.items():
         add([ChoreSwitch(m, kkey(chore.slug, c), f"{c}_{chore.slug}", chore.name, chore.icon, child_device(m, c))
-             for c in chore.kids], config_subentry_id=chore.subentry_id)
+             for chore in m.kid_chores_for(c)], config_subentry_id=child.subentry_id)
 
 
 class ChoreSwitch(ChoresEntity, SwitchEntity):

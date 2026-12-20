@@ -19,6 +19,7 @@ from homeassistant.util import slugify
 
 from .const import (
     ACTION_PREFIX,
+    CONF_CHORES,
     ALL_KIDS,
     CONF_ICON,
     CONF_KIDS,
@@ -59,7 +60,7 @@ from .const import (
     STORAGE_VERSION,
     SUB_CHILD,
     SUB_GENERAL,
-    SUB_KID_CHORE,
+    SUB_KID_CHORES,
 )
 
 _LOGGER = logging.getLogger(__name__)
@@ -110,6 +111,8 @@ class ChoresManager:
         self.children: dict[str, Child] = {}
         self.general: dict[str, Chore] = {}
         self.kid_chores: dict[str, Chore] = {}
+        self.general_sub_id: str | None = None
+        self.kid_sub_id: str | None = None
         self._unsubs: list[CALLBACK_TYPE] = []
         self._timers: list[CALLBACK_TYPE] = []
         self.signal = SIGNAL_UPDATE.format(entry.entry_id)
@@ -119,6 +122,7 @@ class ChoresManager:
         self.children.clear()
         self.general.clear()
         self.kid_chores.clear()
+        self.general_sub_id = self.kid_sub_id = None
         for sub in self.entry.subentries.values():
             d = sub.data
             if sub.subentry_type == SUB_CHILD:
@@ -126,17 +130,21 @@ class ChoresManager:
                     d[CONF_SLUG], d[CONF_NAME], sub.subentry_id,
                     float(d.get(CONF_RATE_CENTS, 10)) / 100, float(d.get(CONF_START_BANK, 0)))
             elif sub.subentry_type == SUB_GENERAL:
-                self.general[d[CONF_SLUG]] = Chore(
-                    d[CONF_SLUG], d[CONF_NAME], d.get(CONF_ICON) or DEFAULT_ICON,
-                    float(d.get(CONF_WEIGHT, 1)), sub.subentry_id)
+                self.general_sub_id = sub.subentry_id
+                for c in d.get(CONF_CHORES) or []:
+                    self.general[c[CONF_SLUG]] = Chore(
+                        c[CONF_SLUG], c[CONF_NAME], c.get(CONF_ICON) or DEFAULT_ICON,
+                        float(c.get(CONF_WEIGHT, 1)), sub.subentry_id)
+            elif sub.subentry_type == SUB_KID_CHORES:
+                self.kid_sub_id = sub.subentry_id
         for sub in self.entry.subentries.values():
-            if sub.subentry_type == SUB_KID_CHORE:
-                d = sub.data
-                kids = list(d.get(CONF_KIDS) or [ALL_KIDS])
-                resolved = list(self.children) if ALL_KIDS in kids else [k for k in kids if k in self.children]
-                self.kid_chores[d[CONF_SLUG]] = Chore(
-                    d[CONF_SLUG], d[CONF_NAME], d.get(CONF_ICON) or DEFAULT_ICON,
-                    float(d.get(CONF_WEIGHT, 1)), sub.subentry_id, resolved)
+            if sub.subentry_type == SUB_KID_CHORES:
+                for c in sub.data.get(CONF_CHORES) or []:
+                    kids = list(c.get(CONF_KIDS) or [ALL_KIDS])
+                    resolved = list(self.children) if ALL_KIDS in kids else [k for k in kids if k in self.children]
+                    self.kid_chores[c[CONF_SLUG]] = Chore(
+                        c[CONF_SLUG], c[CONF_NAME], c.get(CONF_ICON) or DEFAULT_ICON,
+                        float(c.get(CONF_WEIGHT, 1)), sub.subentry_id, resolved)
 
     async def async_load(self) -> None:
         self.read_subentries()

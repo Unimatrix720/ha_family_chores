@@ -22,6 +22,12 @@ def general_device(m: ChoresManager) -> DeviceInfo:
                       entry_type=DeviceEntryType.SERVICE)
 
 
+def kid_chores_device(m: ChoresManager) -> DeviceInfo:
+    return DeviceInfo(identifiers={(DOMAIN, f"{m.entry.entry_id}_kid_chores")}, name="Kid Chores",
+                      manufacturer="HA Family Chores", model="Kid chores", sw_version=VERSION,
+                      entry_type=DeviceEntryType.SERVICE)
+
+
 def child_device(m: ChoresManager, child: str) -> DeviceInfo:
     return DeviceInfo(identifiers={(DOMAIN, f"{m.entry.entry_id}_child_{child}")},
                       name=m.children[child].name, manufacturer="HA Family Chores", model="Child",
@@ -52,7 +58,11 @@ def expected_unique_ids(m: ChoresManager) -> set[str]:
     ids = {f"{e}_{k}" for k in (
         "approval_time", "payout_time", "require_approval", "only_notify_when_needed", "reminder",
         "reminder_minutes", "auto_payout", "approved_today", "status", "last_payout",
-        "send_approval_now", "pay_now", "reset_today", "general_points")}
+        "send_approval_now", "pay_now", "reset_today")}
+    if m.general_sub_id:
+        ids.add(f"{e}_general_points")
+    if m.kid_sub_id:
+        ids.add(f"{e}_kid_chores")
     for g in m.general:
         ids |= {f"{e}_g:{g}_switch", f"{e}_g:{g}_weight"}
     for c in m.children:
@@ -65,4 +75,4 @@ def expected_unique_ids(m: ChoresManager) -> set[str]:
 
 def expected_devices(m: ChoresManager) -> set[str]:
     e = m.entry.entry_id
-    return {f"{e}_settings", f"{e}_general"} | {f"{e}_child_{c}" for c in m.children}
+    return {f"{e}_settings", f"{e}_general", f"{e}_kid_chores"} | {f"{e}_child_{c}" for c in m.children}
