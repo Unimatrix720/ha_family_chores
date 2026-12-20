@@ -87,10 +87,9 @@ def _fold_old_chores(hass, entry, subs, old_general, old_kid, fixed) -> None:
             target = children.get(key.split(":")[2].rsplit("_", 1)[0])
         if target:
             ent_reg.async_update_entity(ent.entity_id, config_subentry_id=target)
-    general_dev = dev_reg.async_get_device(identifiers={(DOMAIN, f"{entry.entry_id}_general")})
-    if general_dev:
-        dev_reg.async_update_device(general_dev.id, add_config_entry_id=entry.entry_id,
-                                    add_config_subentry_id=fixed[SUB_GENERAL].subentry_id)
+    general_dev = dev_reg.async_get_device_by_identifier((DOMAIN, f"{entry.entry_id}_general"), entry.entry_id)
+    if general_dev and general_dev.config_subentry_id != fixed[SUB_GENERAL].subentry_id:
+        dev_reg.async_update_device(general_dev.id, new_config_subentry_id=fixed[SUB_GENERAL].subentry_id)
     for old in old_general + old_kid:
         hass.config_entries.async_remove_subentry(entry, old.subentry_id)
     _LOGGER.info("Moved %d general and %d kid chores into the General Chores / Kid Chores entries",
@@ -110,11 +109,9 @@ def _settings_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
         if ent.config_subentry_id is None:
             ent_reg.async_update_entity(ent.entity_id, config_subentry_id=sub.subentry_id)
     dev_reg = dr.async_get(hass)
-    dev = dev_reg.async_get_device(identifiers={(DOMAIN, f"{entry.entry_id}_settings")})
-    if dev and None in dev.config_entries_subentries.get(entry.entry_id, set()):
-        dev_reg.async_update_device(dev.id, add_config_entry_id=entry.entry_id,
-                                    add_config_subentry_id=sub.subentry_id)
-        dev_reg.async_update_device(dev.id, remove_config_entry_id=entry.entry_id, remove_config_subentry_id=None)
+    dev = dev_reg.async_get_device_by_identifier((DOMAIN, f"{entry.entry_id}_settings"), entry.entry_id)
+    if dev and dev.config_subentry_id is None:
+        dev_reg.async_update_device(dev.id, new_config_subentry_id=sub.subentry_id)
 
 
 @callback

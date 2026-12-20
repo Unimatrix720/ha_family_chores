@@ -22,6 +22,8 @@ from homeassistant.helpers import label_registry as lr
 from homeassistant.helpers import selector
 from homeassistant.util import slugify
 
+from .manager import parse_time, time_problem
+
 from .const import (
     ALL_KIDS,
     CONF_APPLY_ALL,
@@ -47,7 +49,12 @@ from .const import (
     OPT_SUMMARY,
     OPT_TITLE,
     SET_APPROVAL_TIME,
+    SET_AUTO_PAYOUT,
+    SET_ONLY_WHEN_NEEDED,
     SET_PAYOUT_TIME,
+    SET_REMINDER,
+    SET_REMINDER_MINUTES,
+    SET_REQUIRE_APPROVAL,
     SUB_CHILD,
     SUB_GENERAL,
     SUB_KID_CHORES,
@@ -190,8 +197,12 @@ class FamilyChoresConfigFlow(ConfigFlow, domain=DOMAIN):
                 SUB_CHILD: ChildFlow}
 
 
-# ── Configure → notifications ───────────────────────────────────────────
+# ── The gear: a menu with Schedule & approval and Notifications ─────────
 PHONES = selector.DeviceSelector(selector.DeviceSelectorConfig(integration="mobile_app", multiple=True))
+NO_PHONES = ("\n\n**No phones yet.** Install the Home Assistant Companion app on a phone and sign in to this "
+             "Home Assistant, then come back here to pick it. You can save this form without phones; turn off "
+             "Require approval under Schedule & approval if this home won't use phones.")
+SCHEDULE_FIELDS = (SET_REQUIRE_APPROVAL, SET_ONLY_WHEN_NEEDED, SET_AUTO_PAYOUT, SET_REMINDER)
 
 
 def notifications_schema(o: dict[str, Any]) -> vol.Schema:
@@ -204,12 +215,83 @@ def notifications_schema(o: dict[str, Any]) -> vol.Schema:
     })
 
 
-class NotificationsFlow(OptionsFlow):
-    async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+def schedule_schema(m: Any) -> vol.Schema:
+    return vol.Schema({
+        vol.Required(SET_APPROVAL_TIME, default=m.setting(SET_APPROVAL_TIME)): selector.TimeSelector(),
+        vol.Required(SET_PAYOUT_TIME, default=m.setting(SET_PAYOUT_TIME)): selector.TimeSelector(),
+        **{vol.Required(k, default=bool(m.setting(k))): bool for k in SCHEDULE_FIELDS},
+        vol.Required(SET_REMINDER_MINUTES, default=int(m.setting(SET_REMINDER_MINUTES))): selector.NumberSelector(
+            selector.NumberSelectorConfig(min=5, max=120, step=1, mode=selector.NumberSelectorMode.BOX,
+                                          unit_of_measurement="min")),
+    })
+
+
+class _GearMenu:
+    """Shared by the main Configure gear and the ⚙ on 1. General Settings.
+
+    Schedule & approval edits the same values as the switches and times on the device page.
+    """
+
+    _menu_step = ""
+
+    def _entry(self) -> ConfigEntry:
+        raise NotImplementedError
+
+    def _done(self, options: dict[str, Any] | None) -> Any:
+        raise NotImplementedError
+
+    def _menu(self) -> Any:
+        return self.async_show_menu(step_id=self._menu_step, menu_options=["schedule", "notifications"])
+
+    async def async_step_schedule(self, user_input: dict[str, Any] | None = None) -> Any:
+        m = getattr(self._entry(), "runtime_data", None)
+        if m is None:
+            return self.async_abort(reason="not_loaded")
+        errors: dict[str, str] = {}
         if user_input is not None:
-            return self.async_create_entry(data=user_input)
-        return self.async_show_form(step_id="init", data_schema=notifications_schema(dict(self.config_entry.options)),
-                                    description_placeholders={"totals": "{totals}"})
+            minutes = int(user_input[SET_REMINDER_MINUTES])
+            problem = time_problem(user_input[SET_APPROVAL_TIME], user_input[SET_PAYOUT_TIME], minutes,
+                                   user_input[SET_REQUIRE_APPROVAL], user_input[SET_REMINDER])
+            if problem:
+                errors["base"] = problem
+            else:
+                for key in (SET_APPROVAL_TIME, SET_PAYOUT_TIME):
+                    value = parse_time(user_input[key]).strftime("%H:%M:%S")
+                    if m.setting(key) != value:
+                        m.set_setting(key, value)
+                for key in SCHEDULE_FIELDS:
+                    if bool(m.setting(key)) != user_input[key]:
+                        m.set_setting(key, user_input[key])
+                if int(m.setting(SET_REMINDER_MINUTES)) != minutes:
+                    m.set_setting(SET_REMINDER_MINUTES, minutes)
+                return self._done(None)
+            return self.async_show_form(step_id="schedule", errors=errors,
+                                        data_schema=self.add_suggested_values_to_schema(schedule_schema(m), user_input))
+        return self.async_show_form(step_id="schedule", data_schema=schedule_schema(m))
+
+    async def async_step_notifications(self, user_input: dict[str, Any] | None = None) -> Any:
+        entry = self._entry()
+        if user_input is not None:
+            return self._done({**entry.options, **user_input})
+        has_phones = bool(self.hass.config_entries.async_entries("mobile_app"))
+        return self.async_show_form(step_id="notifications", data_schema=notifications_schema(dict(entry.options)),
+                                    description_placeholders={"totals": "{totals}",
+                                                              "phones_note": "" if has_phones else NO_PHONES})
+
+
+class NotificationsFlow(_GearMenu, OptionsFlow):
+    """The main Configure gear."""
+
+    _menu_step = "init"
+
+    def _entry(self) -> ConfigEntry:
+        return self.config_entry
+
+    def _done(self, options: dict[str, Any] | None) -> ConfigFlowResult:
+        return self.async_create_entry(data=dict(self.config_entry.options) if options is None else options)
+
+    async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        return self._menu()
 
 
 # ── Subentry flows ──────────────────────────────────────────────────────
@@ -233,10 +315,19 @@ class _Base(ConfigSubentryFlow):
                 for s in entry.subentries.values() if s.subentry_type == SUB_CHILD]
 
 
-class SettingsFlow(_Base):
-    """The fixed "1. General Settings" entry: its gear opens the notification settings."""
+class SettingsFlow(_GearMenu, _Base):
+    """The fixed "1. General Settings" entry: its gear opens the same menu as Configure."""
 
     kind = SUB_SETTINGS
+    _menu_step = "reconfigure"
+
+    def _entry(self) -> ConfigEntry:
+        return self._get_entry()
+
+    def _done(self, options: dict[str, Any] | None) -> SubentryFlowResult:
+        if options is not None:
+            self.hass.config_entries.async_update_entry(self._get_entry(), options=options)
+        return self.async_abort(reason="reconfigure_successful")
 
     async def async_step_user(self, user_input: dict[str, Any] | None = None) -> SubentryFlowResult:
         if any(s.subentry_type == self.kind for s in self._get_entry().subentries.values()):
@@ -244,12 +335,7 @@ class SettingsFlow(_Base):
         return self.async_create_entry(title=TITLES[SUB_SETTINGS], unique_id=SUB_SETTINGS, data={})
 
     async def async_step_reconfigure(self, user_input: dict[str, Any] | None = None) -> SubentryFlowResult:
-        entry = self._get_entry()
-        if user_input is not None:
-            self.hass.config_entries.async_update_entry(entry, options={**entry.options, **user_input})
-            return self.async_abort(reason="reconfigure_successful")
-        return self.async_show_form(step_id="reconfigure", data_schema=notifications_schema(dict(entry.options)),
-                                    description_placeholders={"totals": "{totals}"})
+        return self._menu()
 
 
 KID_NUMBER = selector.NumberSelector(selector.NumberSelectorConfig(min=1, max=9, step=1,

@@ -127,7 +127,7 @@ async def test_entities_and_points(hass: HomeAssistant) -> None:
     assert float(val(hass, "sensor.family_chores_trustin_token_bank_value")) == 0
 
     dev = dr.async_get(hass)
-    ours = [d for d in dev.devices.values() if any(i[0] == DOMAIN for i in d.identifiers)]
+    ours = [d for d in dev.devices if any(i[0] == DOMAIN for i in d.identifiers)]
     assert {d.name for d in ours} == {"HA Family Chores", "General Chores", "Kid Chores", "Trustin", "Faith",
                                       "Trustin Chores", "Faith Chores"}
     assert hass.states.get("sensor.family_chores_kid_chores").attributes["Mow Lawn"] == ["Trustin"]
@@ -367,15 +367,15 @@ async def test_each_device_under_one_entry(hass: HomeAssistant) -> None:
     entry = await setup(hass)
     await chore_flow(hass, entry, "general_chores", "add", {"name": "Playroom", "weight": 1})
     await chore_flow(hass, entry, "kid_chores", "add", {"name": "Reading", "weight": 1, "kids": ["trustin"]})
-    for d in dr.async_get(hass).devices.values():
+    for d in dr.async_get(hass).devices:
         if any(i[0] == DOMAIN for i in d.identifiers):
-            assert len(d.config_entries_subentries[entry.entry_id]) == 1, d.name
+            assert d.config_subentry_id is not None, d.name
     kinds = {fixed(entry, "general_chores").subentry_id: "General Chores",
              fixed(entry, "kid_chores").subentry_id: "Kid Chores"}
     kinds |= {s.subentry_id: s.data["name"] for s in entry.subentries.values() if s.subentry_type == "child"}
     kinds[fixed(entry, "general_settings").subentry_id] = "HA Family Chores"
-    for d in dr.async_get(hass).devices.values():
-        sub_id = next(iter(d.config_entries_subentries.get(entry.entry_id, {None})))
+    for d in dr.async_get(hass).devices:
+        sub_id = d.config_subentry_id
         if sub_id:
             assert d.name in (kinds[sub_id], f"{kinds[sub_id]} Chores")
 
@@ -399,9 +399,9 @@ async def test_migrates_010_layout(hass: HomeAssistant) -> None:
     assert [c["slug"] for c in fixed(entry, "kid_chores").data["chores"]] == ["make_bed", "mow_lawn"]
     assert hass.states.get("switch.family_chores_general_kitchen")
     assert val(hass, "switch.family_chores_trustin_mow_lawn") == "on"
-    for d in dr.async_get(hass).devices.values():
+    for d in dr.async_get(hass).devices:
         if any(i[0] == DOMAIN for i in d.identifiers):
-            assert len(d.config_entries_subentries[entry.entry_id]) == 1, d.name
+            assert d.config_subentry_id is not None, d.name
 
 
 async def test_migration_keeps_registry_entries(hass: HomeAssistant) -> None:
@@ -430,7 +430,7 @@ async def test_delete_child_archives(hass: HomeAssistant) -> None:
     ent = er.async_get(hass)
     assert ent.async_get("switch.family_chores_trustin_make_bed") is None
     assert ent.async_get("number.family_chores_trustin_bank") is None
-    devs = [d for d in dr.async_get(hass).devices.values() if d.name == "Trustin"]
+    devs = [d for d in dr.async_get(hass).devices if d.name == "Trustin"]
     assert not devs
     archive = entry.runtime_data.data["archive"]
     assert archive[-1]["name"] == "Trustin" and archive[-1]["bank"] == 10
@@ -502,6 +502,9 @@ async def test_options_flow(hass: HomeAssistant) -> None:
     dev_id, _ = await _phone(hass)
     entry = await setup(hass)
     r = await hass.config_entries.options.async_init(entry.entry_id)
+    assert r["type"] is FlowResultType.MENU and r["menu_options"] == ["schedule", "notifications"]
+    r = await hass.config_entries.options.async_configure(r["flow_id"], {"next_step_id": "notifications"})
+    assert r["description_placeholders"]["phones_note"] == ""
     r = await hass.config_entries.options.async_configure(r["flow_id"], {
         "approvers": [dev_id], "answer_recipients": [], "title": "Chores?", "message": "{totals} ok?",
         "summary": True})
@@ -654,8 +657,8 @@ async def test_two_devices_per_child(hass: HomeAssistant) -> None:
     entry = await setup(hass)
     dev = dr.async_get(hass)
     ent = er.async_get(hass)
-    money = dev.async_get_device(identifiers={(DOMAIN, f"{entry.entry_id}_child_trustin")})
-    chores = dev.async_get_device(identifiers={(DOMAIN, f"{entry.entry_id}_child_trustin_chores")})
+    money = dev.async_get_device_by_identifier((DOMAIN, f"{entry.entry_id}_child_trustin"), entry.entry_id)
+    chores = dev.async_get_device_by_identifier((DOMAIN, f"{entry.entry_id}_child_trustin_chores"), entry.entry_id)
     assert money.name == "Trustin" and chores.name == "Trustin Chores"
     assert chores.via_device_id == money.id
     on_chores = {"switch.family_chores_trustin_make_bed", "number.family_chores_trustin_make_bed_weight",
@@ -669,7 +672,7 @@ async def test_two_devices_per_child(hass: HomeAssistant) -> None:
     for eid in on_money:
         assert ent.async_get(eid).device_id == money.id, eid
     child_sub = next(s.subentry_id for s in entry.subentries.values() if s.data.get("slug") == "trustin")
-    assert dev.async_get(chores.id).config_entries_subentries[entry.entry_id] == {child_sub}
+    assert dev.async_get(chores.id).config_subentry_id == child_sub
     # Deleting the child removes both
     hass.config_entries.async_remove_subentry(entry, child_sub)
     await hass.async_block_till_done()
@@ -689,7 +692,7 @@ async def test_chore_entities_move_to_chores_device_on_upgrade(hass: HomeAssista
                             suggested_object_id="family_chores_trustin_make_bed")
     assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
-    chores = dev.async_get_device(identifiers={(DOMAIN, f"{entry.entry_id}_child_trustin_chores")})
+    chores = dev.async_get_device_by_identifier((DOMAIN, f"{entry.entry_id}_child_trustin_chores"), entry.entry_id)
     assert ent.async_get("switch.family_chores_trustin_make_bed").device_id == chores.id
 
 
@@ -767,9 +770,9 @@ async def test_rows_titles_and_settings_row(hass: HomeAssistant) -> None:
     entry = await setup(hass)
     titles = sorted(s.title for s in entry.subentries.values())
     assert titles == ["1. General Settings", "2. General Chores", "3. Kid Chores", "Kid 1 Trustin", "Kid 2 Faith"]
-    dev = dr.async_get(hass).async_get_device(identifiers={(DOMAIN, f"{entry.entry_id}_settings")})
+    dev = dr.async_get(hass).async_get_device_by_identifier((DOMAIN, f"{entry.entry_id}_settings"), entry.entry_id)
     settings_sub = fixed(entry, "general_settings").subentry_id
-    assert dev.config_entries_subentries[entry.entry_id] == {settings_sub}
+    assert dev.config_subentry_id == settings_sub
     assert er.async_get(hass).async_get("button.family_chores_pay_now").config_subentry_id == settings_sub
 
 
@@ -785,7 +788,7 @@ async def test_settings_row_moves_old_settings_device(hass: HomeAssistant) -> No
     assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
     settings_sub = fixed(entry, "general_settings").subentry_id
-    assert dr.async_get(hass).async_get(dev.id).config_entries_subentries[entry.entry_id] == {settings_sub}
+    assert dr.async_get(hass).async_get(dev.id).config_subentry_id == settings_sub
     assert er.async_get(hass).async_get("button.family_chores_pay_now").config_subentry_id == settings_sub
 
 
@@ -796,6 +799,9 @@ async def test_settings_row_gear_sets_notifications(hass: HomeAssistant) -> None
         (entry.entry_id, "general_settings"),
         context={"source": config_entries.SOURCE_RECONFIGURE,
                  "subentry_id": fixed(entry, "general_settings").subentry_id})
+    assert r["type"] is FlowResultType.MENU and r["menu_options"] == ["schedule", "notifications"]
+    r = await hass.config_entries.subentries.async_configure(r["flow_id"], {"next_step_id": "notifications"})
+    assert r["type"] is FlowResultType.FORM and r["step_id"] == "notifications"
     r = await hass.config_entries.subentries.async_configure(r["flow_id"], {
         "approvers": [dev_id], "answer_recipients": [], "title": "Chores?", "message": "{totals}", "summary": False})
     assert r["type"] is FlowResultType.ABORT
@@ -822,7 +828,7 @@ async def test_rename_child_changes_ids_and_keeps_values(hass: HomeAssistant) ->
     assert val(hass, "switch.family_chores_faithy_make_bed") == "on"
     assert hass.states.get("number.family_chores_faithy_bank")
     assert hass.states.get("number.family_chores_faithy_make_bed_weight")
-    names = {d.name for d in dr.async_get(hass).devices.values()}
+    names = {d.name for d in dr.async_get(hass).devices}
     assert {"Faithy", "Faithy Chores"} <= names
     assert any(s.title == "Kid 2 Faithy" for s in entry.subentries.values())
     # A new chore for her gets the new ID
@@ -900,3 +906,85 @@ async def test_tokens_ids_renamed_to_weight(hass: HomeAssistant) -> None:
     await hass.async_block_till_done()
     assert ent.async_get("number.family_chores_trustin_mow_lawn_tokens") is None
     assert hass.states.get("number.family_chores_trustin_mow_lawn_weight")
+
+
+# ── 0.1.5: settings menu, no phones, device API, minimum HA ────────────
+def _settings_gear(hass, entry):
+    return hass.config_entries.subentries.async_init(
+        (entry.entry_id, "general_settings"),
+        context={"source": config_entries.SOURCE_RECONFIGURE,
+                 "subentry_id": fixed(entry, "general_settings").subentry_id})
+
+
+SCHEDULE = {"approval_time": "19:00:00", "payout_time": "21:30:00", "require_approval": True,
+            "only_notify_when_needed": False, "auto_payout": True, "reminder": True, "reminder_minutes": 20}
+
+
+async def test_gear_schedule_changes_device_settings(hass: HomeAssistant) -> None:
+    entry = await setup(hass)
+    r = await _settings_gear(hass, entry)
+    r = await hass.config_entries.subentries.async_configure(r["flow_id"], {"next_step_id": "schedule"})
+    assert r["type"] is FlowResultType.FORM and r["step_id"] == "schedule"
+    r = await hass.config_entries.subentries.async_configure(r["flow_id"], SCHEDULE)
+    assert r["type"] is FlowResultType.ABORT and r["reason"] == "reconfigure_successful"
+    await hass.async_block_till_done()
+    # Same values as on the device page — nothing moved
+    assert hass.states.get("time.family_chores_approval_time").state == "19:00:00"
+    assert hass.states.get("time.family_chores_payout_time").state == "21:30:00"
+    assert hass.states.get("switch.family_chores_only_notify_when_needed").state == "off"
+    assert hass.states.get("switch.family_chores_require_approval").state == "on"
+    assert float(hass.states.get("number.family_chores_reminder_minutes").state) == 20
+    # And the device still changes the same setting
+    await hass.services.async_call("switch", "turn_on", {"entity_id": "switch.family_chores_only_notify_when_needed"},
+                                   blocking=True)
+    assert entry.runtime_data.setting("only_notify_when_needed") is True
+
+
+async def test_configure_schedule_checks_times(hass: HomeAssistant) -> None:
+    entry = await setup(hass)
+    r = await hass.config_entries.options.async_init(entry.entry_id)
+    r = await hass.config_entries.options.async_configure(r["flow_id"], {"next_step_id": "schedule"})
+    r = await hass.config_entries.options.async_configure(r["flow_id"], {**SCHEDULE, "approval_time": "22:00:00"})
+    assert r["type"] is FlowResultType.FORM and r["errors"] == {"base": "approval_after_payout"}
+    r = await hass.config_entries.options.async_configure(r["flow_id"], {**SCHEDULE, "approval_time": "19:45:00", "reminder_minutes": 120})
+    assert r["errors"] == {"base": "reminder_out_of_range"}
+    # Without approval the times don't have to line up
+    r = await hass.config_entries.options.async_configure(r["flow_id"], {**SCHEDULE, "approval_time": "22:00:00",
+                                                                         "require_approval": False})
+    assert r["type"] is FlowResultType.CREATE_ENTRY
+    await hass.async_block_till_done()
+    m = hass.config_entries.async_get_entry(entry.entry_id).runtime_data
+    assert m.setting("require_approval") is False and m.setting("approval_time") == "22:00:00"
+
+
+async def test_notifications_without_phones(hass: HomeAssistant) -> None:
+    entry = await setup(hass)
+    r = await _settings_gear(hass, entry)
+    r = await hass.config_entries.subentries.async_configure(r["flow_id"], {"next_step_id": "notifications"})
+    assert "No phones yet" in r["description_placeholders"]["phones_note"]
+    r = await hass.config_entries.subentries.async_configure(r["flow_id"], {
+        "approvers": [], "answer_recipients": [], "title": "Chores?", "message": "{totals}", "summary": False})
+    assert r["type"] is FlowResultType.ABORT and r["reason"] == "reconfigure_successful"
+
+
+async def test_chores_device_connected_via_child(hass: HomeAssistant) -> None:
+    entry = await setup(hass)
+    reg = dr.async_get(hass)
+    main = reg.async_get_device_by_identifier((DOMAIN, f"{entry.entry_id}_child_trustin"), entry.entry_id)
+    chores = reg.async_get_device_by_identifier((DOMAIN, f"{entry.entry_id}_child_trustin_chores"), entry.entry_id)
+    assert chores.via_device_id == main.id
+    assert chores.config_subentry_id == main.config_subentry_id
+    # Still linked after a reload
+    await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    chores = reg.async_get(chores.id)
+    assert chores.via_device_id == main.id
+
+
+@pytest.mark.real_min_version
+async def test_needs_ha_2026_11(hass: HomeAssistant) -> None:
+    entry = MockConfigEntry(domain=DOMAIN, title="HA Family Chores", data={})
+    entry.add_to_hass(hass)
+    assert not await hass.config_entries.async_setup(entry.entry_id)
+    assert entry.state is config_entries.ConfigEntryState.SETUP_ERROR
+    assert "2026.11.0" in entry.reason

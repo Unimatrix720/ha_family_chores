@@ -35,11 +35,13 @@ def child_device(m: ChoresManager, child: str) -> DeviceInfo:
 
 
 def child_chores_device(m: ChoresManager, child: str) -> DeviceInfo:
-    """The child's chore checklist: chore switches, chore tokens, extra tokens, tokens today."""
+    """The child's chore checklist: chore switches, weights, extra tokens, tokens today.
+
+    Linked to the child's device in setup (via_device_id), not here.
+    """
     return DeviceInfo(identifiers={(DOMAIN, f"{m.entry.entry_id}_child_{child}_chores")},
                       name=f"{m.children[child].name} Chores", manufacturer="HA Family Chores", model="Child chores",
-                      sw_version=VERSION, entry_type=DeviceEntryType.SERVICE,
-                      via_device=(DOMAIN, f"{m.entry.entry_id}_child_{child}"))
+                      sw_version=VERSION, entry_type=DeviceEntryType.SERVICE)
 
 
 class ChoresEntity(Entity):

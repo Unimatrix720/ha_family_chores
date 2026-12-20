@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.5
+- **Needs Home Assistant 2026.11 or newer.** HACS won't offer this version to older installs, and on an older Home Assistant setup stops with a clear message.
+- **Settings menu behind the gear.** **Configure** and the ⚙ on **1. General Settings** now open a menu: **Schedule & approval** (times, Require approval, Only notify when needed, Auto payout, Reminder and its minutes) and **Notifications**. The settings also stay on the HA Family Chores device page; both places change the same values. The times are checked before saving.
+- **No phones yet?** The Notifications form says how to add one (the Home Assistant Companion app, signed in to this Home Assistant), and it can still be saved with no phones. The approver Repair says the same.
+- Uses Home Assistant's newer device calls, so the deprecation warnings in the log are gone (they would have stopped working in HA 2027.8–2027.10). This includes the phone lookup for notifications. Nothing changes for your devices or entities.
+
 ## 0.1.4
 - **Rows in order** on the integration page: **1. General Settings**, **2. General Chores**, **3. Kid Chores**, then **Kid 1 Trustin**, **Kid 2 Faith**, …. The settings device now has its own row, with its ⚙ opening the notifications. Add child / Edit child have a **Kid number** (1–9).
 - **Edit child → Also change entity IDs** (on by default): renaming a child moves all of their entity IDs to the new name, keeping values and history. Refused if the new IDs are taken.

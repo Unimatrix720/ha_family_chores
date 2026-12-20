@@ -8,9 +8,11 @@ import logging
 import voluptuous as vol
 
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import Platform
+from awesomeversion import AwesomeVersion
+
+from homeassistant.const import __version__ as HA_VERSION, Platform
 from homeassistant.core import HomeAssistant, ServiceCall, ServiceResponse, SupportsResponse, callback
-from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
+from homeassistant.exceptions import ConfigEntryError, HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
@@ -19,7 +21,7 @@ from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.helpers.typing import ConfigType
 
-from .const import DOMAIN, OLD_AUTOMATION_IDS, OPT_APPROVERS, SET_REQUIRE_APPROVAL
+from .const import DOMAIN, MIN_HA_VERSION, OLD_AUTOMATION_IDS, OPT_APPROVERS, SET_REQUIRE_APPROVAL
 from .entity import (
     child_chores_device,
     child_device,
@@ -44,6 +46,9 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ChoresConfigEntry) -> bool:
+    if AwesomeVersion(HA_VERSION) < AwesomeVersion(MIN_HA_VERSION):
+        raise ConfigEntryError(f"HA Family Chores needs Home Assistant {MIN_HA_VERSION} or newer "
+                               f"(this is {HA_VERSION}). Update Home Assistant, then restart.")
     async_prepare_subentries(hass, entry)
     m = ChoresManager(hass, entry)
     await m.async_load()
@@ -93,12 +98,20 @@ def _rename_entities(hass: HomeAssistant, m: ChoresManager) -> None:
 
 
 def _make_child_devices(hass: HomeAssistant, m: ChoresManager) -> None:
-    """Each child's money device first, so its Chores device can point to it (via_device)."""
+    """Each child's device first, then its Chores device, linked to it ("Connected via")."""
     dev_reg = dr.async_get(hass)
     for slug, child in m.children.items():
-        for info in (child_device(m, slug), child_chores_device(m, slug)):
-            dev_reg.async_get_or_create(config_entry_id=m.entry.entry_id, config_subentry_id=child.subentry_id,
-                                        **info)
+        main = _get_or_create(dev_reg, m, child.subentry_id, child_device(m, slug))
+        _get_or_create(dev_reg, m, child.subentry_id, child_chores_device(m, slug), via_device_id=main.id)
+
+
+def _get_or_create(dev_reg: dr.DeviceRegistry, m: ChoresManager, subentry_id: str, info: dr.DeviceInfo,
+                   via_device_id: str | None = None) -> dr.DeviceEntry:
+    return dev_reg.async_get_or_create(
+        config_entry_id=m.entry.entry_id, config_subentry_id=subentry_id,
+        identifiers=info["identifiers"], name=info["name"], manufacturer=info["manufacturer"],
+        model=info["model"], sw_version=info["sw_version"], entry_type=info["entry_type"],
+        via_device_id=via_device_id)
 
 
 def _cleanup(hass: HomeAssistant, m: ChoresManager) -> None:

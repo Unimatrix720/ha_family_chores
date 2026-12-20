@@ -21,7 +21,7 @@ from .const import (
     SET_REMINDER_MINUTES,
     SET_REQUIRE_APPROVAL,
 )
-from .manager import ChoresManager, parse_time
+from .manager import ChoresManager, parse_time, time_problem
 
 PHONES = selector.DeviceSelector(selector.DeviceSelectorConfig(integration="mobile_app", multiple=True))
 
@@ -59,7 +59,9 @@ class NoApproversFix(RepairsFlow):
             vol.Optional(OPT_APPROVERS, default=[]): PHONES,
             vol.Optional(OPT_ANSWER_RECIPIENTS, default=[]): PHONES,
             vol.Required("no_approval", default=False): bool,
-        }))
+        }), description_placeholders={"phones_note": "" if self.hass.config_entries.async_entries("mobile_app") else (
+            "\n\n**No phones yet.** Install the Home Assistant Companion app on a phone and sign in to this "
+            "Home Assistant, then come back. Or tick the box below.")})
 
 
 class OldAutomationsFix(RepairsFlow):
@@ -97,12 +99,10 @@ class TimesFix(RepairsFlow):
             a = parse_time(user_input[SET_APPROVAL_TIME])
             p = parse_time(user_input[SET_PAYOUT_TIME])
             minutes = int(user_input[SET_REMINDER_MINUTES])
-            need_approval = m.setting(SET_REQUIRE_APPROVAL)
-            reminder = p.hour * 60 + p.minute - minutes          # minutes after midnight
-            if need_approval and a >= p:
-                errors["base"] = "approval_after_payout"
-            elif need_approval and m.setting(SET_REMINDER) and reminder <= a.hour * 60 + a.minute:
-                errors["base"] = "reminder_out_of_range"
+            problem = time_problem(user_input[SET_APPROVAL_TIME], user_input[SET_PAYOUT_TIME], minutes,
+                                   bool(m.setting(SET_REQUIRE_APPROVAL)), bool(m.setting(SET_REMINDER)))
+            if problem:
+                errors["base"] = problem
             else:
                 m.set_setting(SET_APPROVAL_TIME, a.strftime("%H:%M:%S"))
                 m.set_setting(SET_PAYOUT_TIME, p.strftime("%H:%M:%S"))

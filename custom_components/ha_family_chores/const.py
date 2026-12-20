@@ -4,7 +4,8 @@ from __future__ import annotations
 
 DOMAIN = "ha_family_chores"
 NAME = "HA Family Chores"
-VERSION = "0.1.4"
+VERSION = "0.1.5"
+MIN_HA_VERSION = "2026.11.0"   # also in hacs.json
 PREFIX = "family_chores"          # every entity ID starts with this
 
 STORAGE_VERSION = 1

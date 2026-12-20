@@ -98,6 +98,21 @@ def parse_time(value: str) -> dt.time:
     return dt.time(parts[0], parts[1], parts[2])
 
 
+def time_problem(approval: str, payout: str, reminder_minutes: int, require_approval: bool,
+                 reminder: bool) -> str | None:
+    """Why these times can't work together, or None. Shared by the gear menu, the Repair and the device."""
+    a, p = parse_time(approval), parse_time(payout)
+    if not require_approval:
+        return None
+    if a >= p:
+        return "approval_after_payout"
+    if reminder:
+        r = (dt.datetime.combine(dt.date(2000, 1, 2), p) - dt.timedelta(minutes=int(reminder_minutes))).time()
+        if r <= a or r >= p:
+            return "reminder_out_of_range"
+    return None
+
+
 def gkey(chore: str) -> str:
     return f"g:{chore}"
 
@@ -288,16 +303,10 @@ class ChoresManager:
 
     def time_problems(self) -> list[str]:
         """Settings that can't work together (shown as a Repair)."""
-        a = parse_time(self.setting(SET_APPROVAL_TIME))
-        p = parse_time(self.setting(SET_PAYOUT_TIME))
-        out = []
-        if self.setting(SET_REQUIRE_APPROVAL) and a >= p:
-            out.append("approval_after_payout")
-        elif self.setting(SET_REQUIRE_APPROVAL) and self.setting(SET_REMINDER):
-            r = self.reminder_time()
-            if r <= a or r >= p:
-                out.append("reminder_out_of_range")
-        return out
+        problem = time_problem(self.setting(SET_APPROVAL_TIME), self.setting(SET_PAYOUT_TIME),
+                               int(self.setting(SET_REMINDER_MINUTES)), bool(self.setting(SET_REQUIRE_APPROVAL)),
+                               bool(self.setting(SET_REMINDER)))
+        return [problem] if problem else []
 
     # ── Values ───────────────────────────────────────────────────────
     def weight(self, key: str) -> float:
@@ -618,23 +627,19 @@ class ChoresManager:
         device = dr.async_get(self.hass).async_get(device_id)
         if not device:
             return None
-        for entry_id in device.config_entries:
-            entry = self.hass.config_entries.async_get_entry(entry_id)
-            if entry and entry.domain == "mobile_app":
-                svc = f"mobile_app_{slugify(entry.data.get('device_name') or device.name or '')}"
-                if self.hass.services.has_service("notify", svc):
-                    return svc
+        entry = self.hass.config_entries.async_get_entry(device.config_entry_id)
+        if entry and entry.domain == "mobile_app":
+            svc = f"mobile_app_{slugify(entry.data.get('device_name') or device.name or '')}"
+            if self.hass.services.has_service("notify", svc):
+                return svc
         return None
 
     def person_for_device(self, device_id: str) -> str:
         device = dr.async_get(self.hass).async_get(device_id)
         if not device:
             return "Someone"
-        user_id = None
-        for entry_id in device.config_entries:
-            entry = self.hass.config_entries.async_get_entry(entry_id)
-            if entry and entry.domain == "mobile_app":
-                user_id = entry.data.get("user_id")
+        entry = self.hass.config_entries.async_get_entry(device.config_entry_id)
+        user_id = entry.data.get("user_id") if entry and entry.domain == "mobile_app" else None
         if user_id:
             for st in self.hass.states.async_all("person"):
                 if st.attributes.get("user_id") == user_id:

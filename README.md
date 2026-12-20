@@ -23,7 +23,7 @@ Every entity ID starts with `family_chores_`, e.g. `switch.family_chores_trustin
 2. Install **HA Family Chores**, then restart Home Assistant.
 3. Go to **Settings → Devices & services → Add integration → HA Family Chores**.
 
-Needs Home Assistant 2025.3 or newer. The integration icon shows on 2026.3 or newer.
+Needs Home Assistant 2026.11 or newer.
 
 ## Set it up
 
@@ -31,7 +31,7 @@ The integration's page shows one row per part of the chart:
 
 | Row | Device | ⚙ (gear) |
 |---|---|---|
-| **1. General Settings** | HA Family Chores (settings) | Notifications (same as **Configure**) |
+| **1. General Settings** | HA Family Chores (settings) | Settings menu (same as **Configure**) |
 | **2. General Chores** | General Chores | **Add / Edit / Remove a general chore** (name, icon, weight) |
 | **3. Kid Chores** | Kid Chores (lists the kid chores and who has each) | **Add / Edit / Remove a kid chore**. Pick **All kids** (children added later get it too) or only some kids. Edit changes the **default weight**, and **Also set every kid's weight to this now** (ticked by default) updates every kid's weight too |
 | **Kid 1 Trustin**, **Kid 2 Faith**, … | **Trustin** (money and tokens) and **Trustin Chores** (the checklist) | Edit child: name, **Kid number** (the order on this page) and **Also change entity IDs** |
@@ -44,16 +44,23 @@ The integration's page shows one row per part of the chart:
 - A chore's **weight** is the tokens it's worth, up to 1000. A kid's weight for a chore is in the **Configuration** section of their Chores device, e.g. "Mow Lawn weight" (`number.family_chores_trustin_mow_lawn_weight`). Each child's $ per token is in the Configuration section of their main device.
 - Number boxes show just the value ("150", "50.00"). The name says whether it's tokens or dollars, and sensors keep their units.
 
+### Settings menu (⚙)
+
+**Configure** (on the integration's page) and the ⚙ on **1. General Settings** open the same menu:
+
+- **Schedule & approval**: approval time, payout time, Require approval, Only notify when needed, Auto payout, Reminder and its minutes before payout. These are the same settings as on the HA Family Chores device page, and a change in either place shows in both. The times are checked before saving: approval before payout, and the reminder between them.
+- **Notifications**: see below.
+
 ### Notifications
 
-**Configure** (on the integration's page), or the ⚙ on **1. General Settings**, sets:
+**Notifications** sets:
 
 - **Approvers**: the phones that get the nightly request with **Yes** / **No** buttons.
 - **Tell about the answer**: who hears "Charity approved today's chore totals." If you leave this empty, the approvers are told.
 - The request title and message. `{totals}` becomes what each kid earned today in dollars, e.g. `Trustin $0.84, Faith $1.20`.
 - An optional summary after each payout.
 
-Approvers are picked from the Home Assistant Companion app on each phone (Android or iPhone).
+Approvers are picked from the Home Assistant Companion app on each phone (Android or iPhone). If no phone has the app signed in to this Home Assistant yet, the form says so. You can still save it, and turn off **Require approval** until a phone is added.
 
 ## How a night works
 
@@ -108,7 +115,7 @@ Banks, token banks and a year of history are kept in the integration's own stora
 If the chores installer's helpers are found during setup, you're asked whether to **import** them. Kids, general chores, kid chores, chore weights, $ per token (rates), banks, token banks, extra tokens and both times come across. Nothing old is changed or deleted.
 
 After the import:
-1. In **Configure**, choose the approver phones.
+1. In **Configure → Notifications**, choose the approver phones.
 2. Turn off **Chores Nightly Payout** and **Chores Parent Approval**. A Repair reminds you while either is on, so nobody is paid twice; its **Fix** button turns them off for you.
 3. Point your dashboard at the new `family_chores_` entities (examples below).
 4. Once you're happy, delete the old `chores_*` helpers, template sensors and automations.

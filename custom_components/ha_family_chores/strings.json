@@ -16,8 +16,35 @@
   "options": {
     "step": {
       "init": {
+        "title": "HA Family Chores settings",
+        "description": "What do you want to change?",
+        "menu_options": {
+          "schedule": "Schedule & approval",
+          "notifications": "Notifications"
+        }
+      },
+      "schedule": {
+        "title": "Schedule & approval",
+        "description": "The same settings as on the HA Family Chores device page; a change here shows there too. The approval request goes out at the approval time, and the reminder that many minutes before the payout.",
+        "data": {
+          "approval_time": "Approval time",
+          "payout_time": "Payout time",
+          "require_approval": "Require approval",
+          "only_notify_when_needed": "Only notify when needed",
+          "auto_payout": "Auto payout",
+          "reminder": "Reminder",
+          "reminder_minutes": "Reminder minutes before payout"
+        },
+        "data_description": {
+          "require_approval": "Off: the tokens are added every night without asking.",
+          "only_notify_when_needed": "Skip the request on nights when nobody earned any tokens.",
+          "auto_payout": "Off: nothing runs on its own at these times; use the Send approval now and Pay now buttons.",
+          "reminder": "Ask again before the payout if nobody has answered."
+        }
+      },
+      "notifications": {
         "title": "Notifications",
-        "description": "Who gets the nightly approval request (with Yes and No buttons) and who's told the answer. In the message, {totals} becomes what each kid earned today in dollars, e.g. Trustin $0.84, Faith $1.20.",
+        "description": "Who gets the nightly approval request (with Yes and No buttons) and who's told the answer. In the message, {totals} becomes what each kid earned today in dollars, e.g. Trustin $0.84, Faith $1.20.{phones_note}",
         "data": {
           "approvers": "Approvers (get the request with Yes/No)",
           "answer_recipients": "Tell about the answer (empty = the approvers)",
@@ -26,6 +53,13 @@
           "summary": "Send a summary after each payout"
         }
       }
+    },
+    "error": {
+      "approval_after_payout": "The approval time has to be before the payout time.",
+      "reminder_out_of_range": "With these times the reminder would land outside the approval window. Lower the reminder minutes or move the times."
+    },
+    "abort": {
+      "not_loaded": "HA Family Chores isn't loaded. Reload it and try again."
     }
   },
   "config_subentries": {
@@ -189,12 +223,39 @@
       "entry_type": "General Settings",
       "initiate_flow": {
         "user": "Add general settings",
-        "reconfigure": "Notifications"
+        "reconfigure": "Settings"
       },
       "step": {
         "reconfigure": {
+          "title": "HA Family Chores settings",
+          "description": "What do you want to change?",
+          "menu_options": {
+            "schedule": "Schedule & approval",
+            "notifications": "Notifications"
+          }
+        },
+        "schedule": {
+          "title": "Schedule & approval",
+          "description": "The same settings as on the HA Family Chores device page; a change here shows there too. The approval request goes out at the approval time, and the reminder that many minutes before the payout.",
+          "data": {
+            "approval_time": "Approval time",
+            "payout_time": "Payout time",
+            "require_approval": "Require approval",
+            "only_notify_when_needed": "Only notify when needed",
+            "auto_payout": "Auto payout",
+            "reminder": "Reminder",
+            "reminder_minutes": "Reminder minutes before payout"
+          },
+          "data_description": {
+            "require_approval": "Off: the tokens are added every night without asking.",
+            "only_notify_when_needed": "Skip the request on nights when nobody earned any tokens.",
+            "auto_payout": "Off: nothing runs on its own at these times; use the Send approval now and Pay now buttons.",
+            "reminder": "Ask again before the payout if nobody has answered."
+          }
+        },
+        "notifications": {
           "title": "Notifications",
-          "description": "Who gets the nightly approval request (with Yes and No buttons) and who's told the answer. In the message, {totals} becomes what each kid earned today in dollars, e.g. Trustin $0.84, Faith $1.20.",
+          "description": "Who gets the nightly approval request (with Yes and No buttons) and who's told the answer. In the message, {totals} becomes what each kid earned today in dollars, e.g. Trustin $0.84, Faith $1.20.{phones_note}",
           "data": {
             "approvers": "Approvers (get the request with Yes/No)",
             "answer_recipients": "Tell about the answer (empty = the approvers)",
@@ -206,7 +267,12 @@
       },
       "abort": {
         "reconfigure_successful": "Saved.",
-        "already_configured": "General Settings is already set up — use its ⚙ for the notifications."
+        "already_configured": "General Settings is already set up — use its ⚙ to change the settings.",
+        "not_loaded": "HA Family Chores isn't loaded. Reload it and try again."
+      },
+      "error": {
+        "approval_after_payout": "The approval time has to be before the payout time.",
+        "reminder_out_of_range": "With these times the reminder would land outside the approval window. Lower the reminder minutes or move the times."
       }
     }
   },
@@ -290,12 +356,12 @@
     },
     "no_approvers": {
       "title": "No phones set for chore approval",
-      "description": "Require approval is on, but no approver phones are set, so the nightly tokens will always be skipped. Choose phones in Settings → Devices & services → HA Family Chores → Configure, or turn off Require approval.",
+      "description": "Require approval is on, but no approver phones are set, so the nightly tokens will always be skipped. Choose phones in Settings → Devices & services → HA Family Chores → Configure → Notifications, or turn off Require approval.",
       "fix_flow": {
         "step": {
           "confirm": {
             "title": "Who approves the chores?",
-            "description": "Pick the phones that get the nightly approval request with Yes and No buttons. Or tick the box to skip approval and add the tokens every night.",
+            "description": "Pick the phones that get the nightly approval request with Yes and No buttons. Or tick the box to skip approval and add the tokens every night.{phones_note}",
             "data": {
               "approvers": "Approvers (get the request with Yes/No)",
               "answer_recipients": "Tell about the answer (empty = the approvers)",
