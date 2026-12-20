@@ -199,7 +199,7 @@ class NotificationsFlow(OptionsFlow):
 # ── Subentry flows ──────────────────────────────────────────────────────
 NAME_SEL = selector.TextSelector()
 ICON_SEL = selector.IconSelector()
-WEIGHT_SEL = selector.NumberSelector(selector.NumberSelectorConfig(min=0, max=10, step=1,
+WEIGHT_SEL = selector.NumberSelector(selector.NumberSelectorConfig(min=0, max=100, step=1,
                                                                    mode=selector.NumberSelectorMode.BOX))
 
 

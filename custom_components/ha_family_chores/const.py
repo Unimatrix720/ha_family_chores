@@ -4,7 +4,7 @@ from __future__ import annotations
 
 DOMAIN = "ha_family_chores"
 NAME = "HA Family Chores"
-VERSION = "0.1.1"
+VERSION = "0.1.2"
 PREFIX = "family_chores"          # every entity ID starts with this
 
 STORAGE_VERSION = 1

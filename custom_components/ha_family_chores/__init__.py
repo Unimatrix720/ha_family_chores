@@ -20,7 +20,7 @@ from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.helpers.typing import ConfigType
 
 from .const import DOMAIN, OLD_AUTOMATION_IDS, OPT_APPROVERS, SET_REQUIRE_APPROVAL
-from .entity import expected_devices, expected_unique_ids
+from .entity import expected_devices, expected_unique_ids, renamed_entity_ids
 from .manager import ChoresManager
 from .migrate import async_prepare_subentries
 
@@ -41,6 +41,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ChoresConfigEntry) -> bo
     async_prepare_subentries(hass, entry)
     m = ChoresManager(hass, entry)
     await m.async_load()
+    _rename_entities(hass, m)
     entry.runtime_data = m
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     _cleanup(hass, m)
@@ -72,6 +73,16 @@ async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
 
 async def _reload(hass: HomeAssistant, entry: ConfigEntry) -> None:
     await hass.config_entries.async_reload(entry.entry_id)
+
+
+def _rename_entities(hass: HomeAssistant, m: ChoresManager) -> None:
+    """0.1.2: points → tokens. Give existing entities their new IDs (values and history stay)."""
+    reg = er.async_get(hass)
+    for new_id, ent in [(renamed_entity_ids(m).get(e.unique_id), e)
+                        for e in er.async_entries_for_config_entry(reg, m.entry.entry_id)]:
+        if new_id and ent.entity_id != new_id and ent.entity_id.split(".")[1].startswith("family_chores_") \
+                and not reg.async_get(new_id):
+            reg.async_update_entity(ent.entity_id, new_entity_id=new_id)
 
 
 def _cleanup(hass: HomeAssistant, m: ChoresManager) -> None:
@@ -146,6 +157,15 @@ def _register_services(hass: HomeAssistant) -> None:
         except ValueError as err:
             raise HomeAssistantError(str(err)) from err
 
+    async def transfer(call: ServiceCall) -> ServiceResponse:
+        m = _manager(hass)
+        child = _child(m, call.data["child"])
+        try:
+            dollars = m.transfer(child, call.data.get("tokens"), call.data.get("reason") or "Transfer tokens action")
+        except ValueError as err:
+            raise HomeAssistantError(str(err)) from err
+        return {"dollars": dollars, "bank": m.bank(child), "token_bank": m.token_bank(child)}
+
     async def get_history(call: ServiceCall) -> ServiceResponse:
         m = _manager(hass)
         child = _child(m, call.data["child"]) if call.data.get("child") else None
@@ -158,6 +178,12 @@ def _register_services(hass: HomeAssistant) -> None:
                                 vol.Optional("reason"): cv.string})
     hass.services.async_register(DOMAIN, "adjust_bank", adjust, schema=adjust_schema)
     hass.services.async_register(DOMAIN, "adjust_tokens", adjust, schema=adjust_schema)
+    hass.services.async_register(
+        DOMAIN, "transfer_tokens", transfer,
+        schema=vol.Schema({vol.Required("child"): cv.string,
+                           vol.Optional("tokens"): vol.All(vol.Coerce(float), vol.Range(min=0)),
+                           vol.Optional("reason"): cv.string}),
+        supports_response=SupportsResponse.OPTIONAL)
     hass.services.async_register(
         DOMAIN, "get_history", get_history,
         schema=vol.Schema({vol.Optional("child"): cv.string,

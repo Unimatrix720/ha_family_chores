@@ -66,7 +66,8 @@ def expected_unique_ids(m: ChoresManager) -> set[str]:
     for g in m.general:
         ids |= {f"{e}_g:{g}_switch", f"{e}_g:{g}_weight"}
     for c in m.children:
-        ids |= {f"{e}_{c}_{k}" for k in ("rate", "bank", "tokens", "extra", "points", "earnings", "total")}
+        ids |= {f"{e}_{c}_{k}" for k in ("rate", "bank", "tokens", "extra", "points", "earnings", "total",
+                                         "token_bank_value", "transfer_amount", "transfer_to_bank")}
     for chore in m.kid_chores.values():
         for c in chore.kids:
             ids |= {f"{e}_k:{chore.slug}:{c}_switch", f"{e}_k:{chore.slug}:{c}_weight"}
@@ -76,3 +77,19 @@ def expected_unique_ids(m: ChoresManager) -> set[str]:
 def expected_devices(m: ChoresManager) -> set[str]:
     e = m.entry.entry_id
     return {f"{e}_settings", f"{e}_general", f"{e}_kid_chores"} | {f"{e}_child_{c}" for c in m.children}
+
+
+def renamed_entity_ids(m: ChoresManager) -> dict[str, str]:
+    """0.1.2 renamed points → tokens. unique ID → the entity ID it should now have."""
+    e = m.entry.entry_id
+    ids = {f"{e}_general_points": "sensor.family_chores_general_tokens_today"}
+    for g in m.general:
+        ids[f"{e}_g:{g}_weight"] = f"number.{PREFIX}_general_{g}_tokens"
+    for c in m.children:
+        ids[f"{e}_{c}_tokens"] = f"number.{PREFIX}_{c}_token_bank"
+        ids[f"{e}_{c}_extra"] = f"number.{PREFIX}_{c}_extra_tokens"
+        ids[f"{e}_{c}_points"] = f"sensor.{PREFIX}_{c}_tokens_today"
+    for chore in m.kid_chores.values():
+        for c in chore.kids:
+            ids[f"{e}_k:{chore.slug}:{c}_weight"] = f"number.{PREFIX}_{c}_{chore.slug}_tokens"
+    return ids

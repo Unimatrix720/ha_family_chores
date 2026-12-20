@@ -3,7 +3,7 @@
     "step": {
       "import_old": {
         "title": "Import from the chores helpers?",
-        "description": "Found the chores helpers from the chores installer:\n\n- Kids: {kids}\n- General chores: {general}\n- Kid chores: {kid_chores}\n- Money in the banks: ${bank}\n\nImport them? Kids, chores, weights, rates, banks, tokens, extra points and the approval and payout times come across. Nothing old is changed or deleted. Turn off the old Chores Nightly Payout and Chores Parent Approval automations afterwards so nobody gets paid twice.",
+        "description": "Found the chores helpers from the chores installer:\n\n- Kids: {kids}\n- General chores: {general}\n- Kid chores: {kid_chores}\n- Money in the banks: ${bank}\n\nImport them? Kids, chores, chore tokens (weights), rates, banks, token banks, extra tokens and the approval and payout times come across. Nothing old is changed or deleted. Turn off the old Chores Nightly Payout and Chores Parent Approval automations afterwards so nobody gets paid twice.",
         "data": {
           "import_old": "Import the chores helpers"
         }
@@ -17,7 +17,7 @@
     "step": {
       "init": {
         "title": "Notifications",
-        "description": "Who gets the nightly approval request (with Yes and No buttons) and who's told the answer. In the message, {totals} becomes each kid's earnings, e.g. Trustin $0.84, Faith $1.20.",
+        "description": "Who gets the nightly approval request (with Yes and No buttons) and who's told the answer. In the message, {totals} becomes what each kid earned today in dollars, e.g. Trustin $0.84, Faith $1.20.",
         "data": {
           "approvers": "Approvers (get the request with Yes/No)",
           "answer_recipients": "Tell about the answer (empty = the approvers)",
@@ -38,10 +38,10 @@
       "step": {
         "user": {
           "title": "Add a child",
-          "description": "They get every kid chore set to All kids. The rate and bank are starting values; change them later on the child's device.",
+          "description": "They get every kid chore set to All kids. Cents per token is what each token is worth when you transfer tokens to their bank. The rate and bank are starting values; change them later on the child's device.",
           "data": {
             "name": "Name",
-            "rate_cents": "Cents per point (14 = $0.14)",
+            "rate_cents": "Cents per token (14 = $0.14)",
             "start_bank": "Starting bank"
           }
         },
@@ -79,11 +79,11 @@
         },
         "add": {
           "title": "Add a general chore",
-          "description": "A shared chore. When it's checked, every kid gets its points.",
+          "description": "A shared chore. When it's checked, every kid gets its tokens.",
           "data": {
             "name": "Name",
             "icon": "Icon",
-            "weight": "Points"
+            "weight": "Tokens"
           }
         },
         "edit": {
@@ -94,7 +94,7 @@
         },
         "edit_chore": {
           "title": "Edit {chore}",
-          "description": "Change the points on the General Chores device.",
+          "description": "Change the tokens on the General Chores device.",
           "data": {
             "name": "Name",
             "icon": "Icon"
@@ -135,11 +135,11 @@
         },
         "add": {
           "title": "Add a kid chore",
-          "description": "Each kid you pick gets their own copy. Pick All kids and kids added later get it too.",
+          "description": "Each kid you pick gets their own copy, worth this many tokens. Pick All kids and kids added later get it too.",
           "data": {
             "name": "Name",
             "icon": "Icon",
-            "weight": "Points",
+            "weight": "Tokens",
             "kids": "Kids"
           }
         },
@@ -151,7 +151,7 @@
         },
         "edit_chore": {
           "title": "Edit {chore}",
-          "description": "Untick a kid to remove the chore from them. Change the points on each child's device.",
+          "description": "Untick a kid to remove the chore from them. Change the tokens on each child's device.",
           "data": {
             "name": "Name",
             "icon": "Icon",
@@ -209,13 +209,13 @@
     },
     "no_approvers": {
       "title": "No phones set for chore approval",
-      "description": "Require approval is on, but no approver phones are set, so the payout will always be skipped. Choose phones in Settings → Devices & services → HA Family Chores → Configure, or turn off Require approval."
+      "description": "Require approval is on, but no approver phones are set, so the nightly tokens will always be skipped. Choose phones in Settings → Devices & services → HA Family Chores → Configure, or turn off Require approval."
     }
   },
   "services": {
     "pay_now": {
       "name": "Pay now",
-      "description": "Runs the payout now, with the same approval rules as the nightly payout, then starts a new day."
+      "description": "Runs the nightly payout now (today's tokens into each Token bank), with the same approval rules, then starts a new day."
     },
     "send_approval": {
       "name": "Send approval",
@@ -223,7 +223,7 @@
     },
     "reset_today": {
       "name": "Reset today",
-      "description": "Clears today's checkmarks and extra points without paying."
+      "description": "Clears today's checkmarks and extra tokens without adding anything to the token banks."
     },
     "adjust_bank": {
       "name": "Adjust bank",
@@ -244,16 +244,16 @@
       }
     },
     "adjust_tokens": {
-      "name": "Adjust tokens",
-      "description": "Adds to or takes from a child's tokens, with a reason in the history.",
+      "name": "Adjust token bank",
+      "description": "Adds to or takes from a child's token bank, with a reason in the history.",
       "fields": {
         "child": {
           "name": "Child",
           "description": "The child's name."
         },
         "amount": {
-          "name": "Amount",
-          "description": "Tokens; negative to spend them."
+          "name": "Tokens",
+          "description": "Negative to take tokens out."
         },
         "reason": {
           "name": "Reason",
@@ -263,7 +263,7 @@
     },
     "get_history": {
       "name": "Get history",
-      "description": "Returns payouts, skips, approvals and adjustments.",
+      "description": "Returns token payouts, skips, approvals, transfers and adjustments.",
       "fields": {
         "child": {
           "name": "Child",
@@ -272,6 +272,24 @@
         "days": {
           "name": "Days",
           "description": "How many days back."
+        }
+      }
+    },
+    "transfer_tokens": {
+      "name": "Transfer tokens to bank",
+      "description": "Moves tokens from a child's token bank into their $ bank at their $ per token.",
+      "fields": {
+        "child": {
+          "name": "Child",
+          "description": "The child's name."
+        },
+        "tokens": {
+          "name": "Tokens",
+          "description": "How many to move. Leave empty to move the whole token bank."
+        },
+        "reason": {
+          "name": "Reason",
+          "description": "Shown in the history and logbook."
         }
       }
     }

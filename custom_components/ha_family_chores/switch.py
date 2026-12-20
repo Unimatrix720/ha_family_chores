@@ -45,7 +45,7 @@ class ChoreSwitch(ChoresEntity, SwitchEntity):
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
-        return {"points": self.m.weight(self.key)}
+        return {"tokens": self.m.weight(self.key)}
 
     async def async_turn_on(self, **kwargs: Any) -> None:
         self.m.set_done(self.key, True)

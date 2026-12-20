@@ -42,6 +42,25 @@ adjust_tokens:
       example: Traded for screen time
       selector:
         text:
+transfer_tokens:
+  fields:
+    child:
+      required: true
+      example: Trustin
+      selector:
+        text:
+    tokens:
+      example: 50
+      selector:
+        number:
+          min: 0
+          max: 1000000
+          step: 1
+          mode: box
+    reason:
+      example: Saving for a bike
+      selector:
+        text:
 get_history:
   fields:
     child:

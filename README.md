@@ -1,18 +1,18 @@
 # HA Family Chores
 
-A kids' chore chart for Home Assistant. Each child has a device with their chores, points, $ per point, bank and tokens. Shared chores live on a General Chores device. Every night a parent approves the day's totals from their phone, and the money is paid into each child's bank.
+A kids' chore chart for Home Assistant. Each chore is worth tokens. Every night a parent approves the day from their phone, and each child's tokens go into their **Token bank**. Whenever you like, you transfer tokens from the Token bank into the child's **Bank** (real money, to the penny) at their $ per token. Shared chores live on a General Chores device.
 
 Everything is inside the integration. There are no helpers, automations, scripts, template sensors or YAML to maintain.
 
-> **Pre-release (0.1.0).** Try it on your own Home Assistant first.
+> **Pre-release.** Try it on your own Home Assistant first.
 
 ## What you get
 
 | Device | What's on it |
 |---|---|
 | **HA Family Chores** | Approval time, payout time, require approval, only notify when needed, reminder and its minutes, auto payout, approved today, status, last payout; buttons for Send approval now, Pay now and Reset today |
-| **General Chores** | A switch and points weight for each shared chore, plus today's general points. A checked general chore gives its points to **every** kid |
-| **One per child** | A switch and points weight for each of their chores, $ per point, bank, tokens, extra points, points today, earnings today, bank + today |
+| **General Chores** | A switch and a tokens number for each shared chore, plus today's general tokens. A checked general chore gives its tokens to **every** kid |
+| **One per child** | A switch and a tokens number for each of their chores; tokens today, extra tokens, token bank; $ per token, earnings today ($), token bank value ($), bank ($), total value ($); transfer amount and a **Transfer to bank** button |
 
 Every entity ID starts with `family_chores_`, e.g. `switch.family_chores_trustin_make_bed` and `sensor.family_chores_trustin_earnings_today`.
 
@@ -31,14 +31,14 @@ The integration's page shows one row per part of the chart:
 | Row | Device | ⚙ (gear) |
 |---|---|---|
 | **HA Family Chores** | Settings | **Configure** → notifications |
-| **General Chores** | General Chores | **Add / Edit / Remove a general chore** (name, icon, points) |
+| **General Chores** | General Chores | **Add / Edit / Remove a general chore** (name, icon, tokens) |
 | **Kid Chores** | Kid Chores (lists the kid chores and who has each) | **Add / Edit / Remove a kid chore**. Pick **All kids** (children added later get it too) or only some kids; Edit lets you untick a kid |
 | **One per child** | That child | Rename |
 
-- **+ Add child** (bottom of the page): name, cents per point (14 = $0.14) and a starting bank. The **+ Add general chores / kid chores** buttons there only say "already set up". Use those rows' gears instead.
+- **+ Add child** (bottom of the page): name, cents per token (14 = $0.14) and a starting bank. The **+ Add general chores / kid chores** buttons there only say "already set up". Use those rows' gears instead.
 - Renaming keeps entity IDs, so dashboards keep working.
 - Deleting a child (⋮ → Delete) saves their bank, tokens and history to an archive first.
-- Points weights and $ per point are only starting values. Change them afterwards in each device's **Configuration** section.
+- A chore's tokens and each child's $ per token are only starting values. Change them afterwards in each device's **Configuration** section.
 
 ### Notifications
 
@@ -46,17 +46,21 @@ The integration's page shows one row per part of the chart:
 
 - **Approvers**: the phones that get the nightly request with **Yes** / **No** buttons.
 - **Tell about the answer**: who hears "Charity approved today's chore totals." If you leave this empty, the approvers are told.
-- The request title and message. `{totals}` becomes each kid's earnings, e.g. `Trustin $0.84, Faith $1.20`.
+- The request title and message. `{totals}` becomes what each kid earned today in dollars, e.g. `Trustin $0.84, Faith $1.20`.
 - An optional summary after each payout.
 
 Approvers are picked from the Home Assistant Companion app on each phone (Android or iPhone).
 
 ## How a night works
 
-1. **Approval time** (default 20:00). The request is sent to the approvers. With **Only notify when needed** on (the default), it's only sent if something was earned today: a chore checked, or extra points above 0. Turn it off to get the request every night, even at $0.00.
+1. **Approval time** (default 20:00). The request is sent to the approvers. With **Only notify when needed** on (the default), it's only sent if something was earned today: a chore checked, or extra tokens above 0. Turn it off to get the request every night, even at $0.00.
 2. **Reminder** (optional, default 15 minutes before payout). If nobody has answered, the request is sent again.
 3. **Yes / No.** Either parent's answer counts, and the last answer before payout wins. **Approved today** can also be switched on from the dashboard.
-4. **Payout time** (default 21:00). If the day is approved, or **Require approval** is off, each kid's earnings go into their bank and their points into their tokens. If it was declined, nobody answered, or nothing was earned, the payout is skipped. **Either way, the day is cleared**: chores unchecked, extra points back to 0.
+4. **Payout time** (default 21:00). If the day is approved, or **Require approval** is off, each kid's tokens for the day go into their **Token bank**. No money moves at night. If it was declined, nobody answered, or nothing was earned, the payout is skipped. **Either way, the day is cleared**: chores unchecked, extra tokens back to 0.
+
+### Moving tokens to the bank
+
+Whenever you decide, set a child's **Transfer amount** (tokens; the +/− buttons work) and press **Transfer to bank**. Those tokens leave the Token bank, and `tokens × $ per token` is added to the Bank, to the penny. You can't transfer more tokens than they have. The `ha_family_chores.transfer_tokens` action does the same from a script; leave `tokens` out to move the whole Token bank.
 
 If Home Assistant was off at payout time, the payout runs when HA starts again that same evening. If it comes back after midnight, that day is skipped and recorded.
 
@@ -66,18 +70,19 @@ Turn off **Auto payout** to pause the nightly schedule.
 
 | Action | Use |
 |---|---|
-| `ha_family_chores.pay_now` | Run the payout now, under the same approval rules |
+| `ha_family_chores.pay_now` | Run the nightly payout now (tokens into the token banks), under the same approval rules |
 | `ha_family_chores.send_approval` | Send the request now |
 | `ha_family_chores.reset_today` | Clear today without paying |
 | `ha_family_chores.adjust_bank` | `child`, `amount` (negative to take money out), `reason` |
-| `ha_family_chores.adjust_tokens` | `child`, `amount`, `reason` |
+| `ha_family_chores.adjust_tokens` | Token bank: `child`, `amount` (negative to take tokens out), `reason` |
+| `ha_family_chores.transfer_tokens` | `child`, `tokens` (empty = all), `reason`: token bank → $ bank |
 | `ha_family_chores.get_history` | Payouts, skips, approvals and adjustments (returns a response) |
 
-Banks, tokens and a year of history are kept in the integration's own storage, and every payout and adjustment also appears in the logbook. Editing a bank on the dashboard is recorded as an adjustment.
+Banks, token banks and a year of history are kept in the integration's own storage, and every payout and adjustment also appears in the logbook. Editing a bank on the dashboard is recorded as an adjustment.
 
 ## Moving from the chores installer (`chores_*` helpers)
 
-If the chores installer's helpers are found during setup, you're asked whether to **import** them. Kids, general chores, kid chores, weights, rates, banks, tokens, extra points and both times come across. Nothing old is changed or deleted.
+If the chores installer's helpers are found during setup, you're asked whether to **import** them. Kids, general chores, kid chores, chore tokens (weights), $ per token (rates), banks, token banks, extra tokens and both times come across. Nothing old is changed or deleted.
 
 After the import:
 1. In **Configure**, choose the approver phones.
@@ -96,8 +101,8 @@ cards:
     heading: Trustin
     heading_style: title
   - type: tile
-    entity: sensor.family_chores_trustin_earnings_today
-    name: Earnings Today
+    entity: sensor.family_chores_trustin_tokens_today
+    name: Tokens Today
     vertical: false
     features_position: bottom
     grid_options:
@@ -114,12 +119,12 @@ cards:
       action: none
   - type: tile
     entity: sensor.family_chores_trustin_total
-    name: Total Now
+    name: Total Value
     vertical: false
     features_position: bottom
   - type: tile
     entity: number.family_chores_trustin_rate
-    name: $ Per Point
+    name: $ Per Token
     vertical: false
     features_position: bottom
     tap_action:
@@ -145,13 +150,31 @@ cards:
       - entity: switch.family_chores_trustin_brush_teeth_evening
         name: Brush Teeth Evening
   - type: tile
-    entity: number.family_chores_trustin_extra_points
-    name: Extra Points
+    entity: number.family_chores_trustin_extra_tokens
+    name: Extra Tokens
+    vertical: false
+    features_position: inline
+    features:
+      - type: numeric-input
+        style: buttons  - type: tile
+    entity: number.family_chores_trustin_token_bank
+    name: Token Bank
+    vertical: false
+    features_position: bottom
+    tap_action:
+      action: none
+  - type: tile
+    entity: number.family_chores_trustin_transfer_amount
+    name: Transfer Tokens
     vertical: false
     features_position: inline
     features:
       - type: numeric-input
         style: buttons
+  - type: tile
+    entity: button.family_chores_trustin_transfer_to_bank
+    name: Transfer to Bank
+    vertical: false
 ```
 
 ### General chores
@@ -163,8 +186,8 @@ cards:
     heading: General
     heading_style: title
   - type: tile
-    entity: sensor.family_chores_general_points
-    name: General Points Today
+    entity: sensor.family_chores_general_tokens_today
+    name: General Tokens Today
     vertical: false
     features_position: bottom
   - type: entities

@@ -157,6 +157,7 @@ class ChoresManager:
             "bank": stored.get("bank", {}),
             "tokens": stored.get("tokens", {}),
             "extra": stored.get("extra", {}),
+            "transfer": stored.get("transfer", {}),
             "children": stored.get("children", {}),
             "day": stored.get("day", {}),
             "last_payout": stored.get("last_payout"),
@@ -208,13 +209,14 @@ class ChoresManager:
             tokens = self.data["tokens"].pop(slug, 0.0)
             self.data["rates"].pop(slug, None)
             self.data["extra"].pop(slug, None)
+            self.data["transfer"].pop(slug, None)
             for d in ("done", "weights"):
                 for k in [k for k in self.data[d] if k.startswith("k:") and k.endswith(f":{slug}")]:
                     self.data[d].pop(k)
             self.data["archive"].append({"child": slug, "name": name, "bank": bank, "tokens": tokens,
                                          "removed": dt_util.now().isoformat()})
             self.log("history", what="child_removed", child=slug, amount=bank,
-                     detail=f"{name} removed — ${bank:.2f} and {tokens:g} tokens archived")
+                     detail=f"{name} removed — ${bank:.2f} and a {tokens:g}-token bank archived")
             self.logbook(f"{name} was removed from the chore chart (${bank:.2f} and {tokens:g} tokens archived)")
 
     def save(self) -> None:
@@ -310,8 +312,37 @@ class ChoresManager:
     def bank(self, child: str) -> float:
         return round(float(self.data["bank"].get(child, 0)), 2)
 
-    def tokens(self, child: str) -> float:
+    def token_bank(self, child: str) -> float:
         return float(self.data["tokens"].get(child, 0))
+
+    def token_bank_value(self, child: str) -> float:
+        return round(self.token_bank(child) * self.rate(child), 2)
+
+    def transfer_amount(self, child: str) -> float:
+        return float(self.data["transfer"].get(child, 0))
+
+    def set_transfer_amount(self, child: str, value: float) -> None:
+        self.data["transfer"][child] = float(value)
+        self.changed()
+
+    def transfer(self, child: str, tokens: float | None, reason: str | None = None, by: str | None = None) -> float:
+        """Move tokens from the Token bank into the $ bank at the child's $ per token. Returns the dollars."""
+        name = self.children[child].name
+        have = self.token_bank(child)
+        tokens = have if tokens is None else float(tokens)
+        if tokens <= 0:
+            raise ValueError(f"Set how many of {name}'s tokens to transfer first")
+        if tokens > have:
+            raise ValueError(f"{name} only has {have:g} tokens")
+        dollars = round(tokens * self.rate(child), 2)
+        self.data["tokens"][child] = have - tokens
+        self.data["bank"][child] = round(self.bank(child) + dollars, 2)
+        self.data["transfer"][child] = 0.0
+        self.log("history", what="transfer", child=child, tokens=tokens, amount=dollars, detail=reason, by=by)
+        self.logbook(f"{name} moved {tokens:g} tokens to the bank: +${dollars:.2f} "
+                     f"(bank now ${self.bank(child):.2f}, {self.token_bank(child):g} tokens left)")
+        self.changed()
+        return dollars
 
     def extra(self, child: str) -> float:
         return float(self.data["extra"].get(child, 0))
@@ -331,31 +362,36 @@ class ChoresManager:
         self.changed()
 
     def adjust_tokens(self, child: str, amount: float, reason: str, by: str | None = None) -> None:
-        new = self.tokens(child) + amount
+        new = self.token_bank(child) + amount
         if new < 0:
-            raise ValueError(f"{self.children[child].name}'s tokens can't go below 0")
+            raise ValueError(f"{self.children[child].name}'s token bank can't go below 0")
         self.data["tokens"][child] = new
         self.log("history", what="adjust_tokens", child=child, amount=amount, detail=reason, by=by)
-        self.logbook(f"{self.children[child].name}'s tokens {amount:+g} ({reason}) — now {new:g}")
+        self.logbook(f"{self.children[child].name}'s token bank {amount:+g} ({reason}) — now {new:g}")
         self.changed()
 
     # ── Maths ────────────────────────────────────────────────────────
     def kid_chores_for(self, child: str) -> list[Chore]:
         return [c for c in self.kid_chores.values() if child in c.kids]
 
-    def general_points(self) -> float:
+    def general_tokens(self) -> float:
         return round(sum(self.weight(gkey(s)) for s in self.general if self.is_done(gkey(s))), 2)
 
-    def points(self, child: str) -> float:
+    def tokens_today(self, child: str) -> float:
         own = sum(self.weight(kkey(c.slug, child)) for c in self.kid_chores_for(child)
                   if self.is_done(kkey(c.slug, child)))
-        return round(own + self.general_points() + self.extra(child), 2)
+        return round(own + self.general_tokens() + self.extra(child), 2)
 
     def earnings(self, child: str) -> float:
-        return round(self.points(child) * self.rate(child), 2)
+        """Today's tokens in dollars (what the approval request shows)."""
+        return round(self.tokens_today(child) * self.rate(child), 2)
+
+    def total_value(self, child: str) -> float:
+        """Bank + token bank + today's tokens, all in dollars."""
+        return round(self.bank(child) + (self.token_bank(child) + self.tokens_today(child)) * self.rate(child), 2)
 
     def anything_earned(self) -> bool:
-        return any(self.points(c) > 0 for c in self.children)
+        return any(self.tokens_today(c) > 0 for c in self.children)
 
     def totals_text(self) -> str:
         return ", ".join(f"{c.name} ${self.earnings(s):.2f}" for s, c in self.children.items())
@@ -452,16 +488,16 @@ class ChoresManager:
             ok, why = False, "not approved"
         if ok:
             for slug, child in self.children.items():
-                pts, amt = self.points(slug), self.earnings(slug)
-                if pts == 0 and amt == 0:
+                toks, amt = self.tokens_today(slug), self.earnings(slug)
+                if toks == 0:
                     continue
-                self.data["bank"][slug] = round(self.bank(slug) + amt, 2)
-                self.data["tokens"][slug] = self.tokens(slug) + pts
-                paid[slug] = {"amount": amt, "points": pts}
-                self.log("history", what="payout", child=slug, amount=amt, points=pts,
+                self.data["tokens"][slug] = self.token_bank(slug) + toks
+                paid[slug] = {"tokens": toks, "value": amt}
+                self.log("history", what="payout", child=slug, tokens=toks, value=amt,
                          by=self.day.get("answered_by"), detail="Pay now" if manual else None)
-                self.logbook(f"{child.name} was paid ${amt:.2f} ({pts:g} points)"
-                             + (f" — approved by {self.day['answered_by']}" if self.day.get("answered_by") else ""))
+                self.logbook(f"{child.name} earned {toks:g} tokens (${amt:.2f}) — token bank now "
+                             f"{self.token_bank(slug):g}"
+                             + (f", approved by {self.day['answered_by']}" if self.day.get("answered_by") else ""))
             status = ST_PAID
         else:
             self.log("history", what="skipped", detail=why)
@@ -469,8 +505,8 @@ class ChoresManager:
             status = ST_SKIPPED
         self.data["last_payout"] = {"time": when.isoformat(), "for": for_date, "status": status,
                                     "reason": why, "paid": paid, "by": self.day.get("answered_by")}
-        summary = (", ".join(f"{self.children[s].name} ${v['amount']:.2f}" for s, v in paid.items())
-                   or "nothing earned") if ok else f"skipped ({why})"
+        summary = (", ".join(f"{self.children[s].name} {v['tokens']:g} tokens (${v['value']:.2f})"
+                             for s, v in paid.items()) or "nothing earned") if ok else f"skipped ({why})"
         self._new_day()
         self.day["status"] = status
         self.data["day"]["last_run"] = for_date

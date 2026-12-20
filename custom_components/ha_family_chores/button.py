@@ -8,7 +8,9 @@ from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
-from .entity import ChoresEntity, settings_device
+from homeassistant.exceptions import HomeAssistantError
+
+from .entity import ChoresEntity, child_device, settings_device
 from .manager import ChoresManager
 
 
@@ -18,6 +20,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry,
     add([ChoreButton(m, "send_approval_now", "Send approval now", "mdi:send-check", None),
          ChoreButton(m, "pay_now", "Pay now", "mdi:cash-fast", None),
          ChoreButton(m, "reset_today", "Reset today", "mdi:restore", EntityCategory.CONFIG)])
+    for slug, child in m.children.items():
+        add([TransferButton(m, slug)], config_subentry_id=child.subentry_id)
 
 
 class ChoreButton(ChoresEntity, ButtonEntity):
@@ -34,3 +38,20 @@ class ChoreButton(ChoresEntity, ButtonEntity):
             await self.m.async_payout(manual=True)
         else:
             await self.m.async_reset_today()
+
+
+class TransferButton(ChoresEntity, ButtonEntity):
+    """Moves Transfer amount tokens from the Token bank into the $ bank."""
+
+    _attr_icon = "mdi:bank-transfer-in"
+
+    def __init__(self, m: ChoresManager, child: str) -> None:
+        super().__init__(m, "button", f"{child}_transfer_to_bank", f"{child}_transfer_to_bank", "Transfer to bank",
+                         child_device(m, child))
+        self.child = child
+
+    async def async_press(self) -> None:
+        try:
+            self.m.transfer(self.child, self.m.transfer_amount(self.child), "Transfer to bank button")
+        except ValueError as err:
+            raise HomeAssistantError(str(err)) from err

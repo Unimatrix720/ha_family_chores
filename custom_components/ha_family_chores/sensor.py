@@ -21,24 +21,25 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry,
     m: ChoresManager = entry.runtime_data
     add([Status(m), LastPayout(m)])
     if m.general_sub_id:
-        add([GeneralPoints(m)], config_subentry_id=m.general_sub_id)
+        add([GeneralTokens(m)], config_subentry_id=m.general_sub_id)
     if m.kid_sub_id:
         add([KidChoresSummary(m)], config_subentry_id=m.kid_sub_id)
     for slug, child in m.children.items():
-        add([Points(m, slug), Earnings(m, slug), Total(m, slug)], config_subentry_id=child.subentry_id)
+        add([TokensToday(m, slug), Earnings(m, slug), TokenBankValue(m, slug), Total(m, slug)],
+            config_subentry_id=child.subentry_id)
 
 
-class GeneralPoints(ChoresEntity, SensorEntity):
+class GeneralTokens(ChoresEntity, SensorEntity):
     _attr_icon = "mdi:home-heart"
-    _attr_native_unit_of_measurement = "points"
+    _attr_native_unit_of_measurement = "tokens"
     _attr_state_class = SensorStateClass.MEASUREMENT
 
     def __init__(self, m: ChoresManager) -> None:
-        super().__init__(m, "sensor", "general_points", "general_points", "Points today", general_device(m))
+        super().__init__(m, "sensor", "general_tokens_today", "general_points", "Tokens today", general_device(m))
 
     @property
     def native_value(self) -> float:
-        return self.m.general_points()
+        return self.m.general_tokens()
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
@@ -73,24 +74,24 @@ class _ChildSensor(ChoresEntity, SensorEntity):
         self.child = child
 
 
-class Points(_ChildSensor):
-    kind, label = "points", "Points today"
+class TokensToday(_ChildSensor):
+    kind, label = "points", "Tokens today"     # unique ID kept from 0.1.0
     _attr_icon = "mdi:star-circle"
-    _attr_native_unit_of_measurement = "points"
+    _attr_native_unit_of_measurement = "tokens"
     _attr_state_class = SensorStateClass.MEASUREMENT
 
     def __init__(self, m: ChoresManager, child: str) -> None:
         super().__init__(m, child)
-        self.entity_id = f"sensor.family_chores_{child}_points_today"
+        self.entity_id = f"sensor.family_chores_{child}_tokens_today"
 
     @property
     def native_value(self) -> float:
-        return self.m.points(self.child)
+        return self.m.tokens_today(self.child)
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
         own = [c.name for c in self.m.kid_chores_for(self.child) if self.m.is_done(kkey(c.slug, self.child))]
-        return {"chores_done": own, "general_points": self.m.general_points(), "extra_points": self.m.extra(self.child)}
+        return {"chores_done": own, "general_tokens": self.m.general_tokens(), "extra_tokens": self.m.extra(self.child)}
 
 
 class Earnings(_ChildSensor):
@@ -109,8 +110,20 @@ class Earnings(_ChildSensor):
         return self.m.earnings(self.child)
 
 
+class TokenBankValue(_ChildSensor):
+    kind, label = "token_bank_value", "Token bank value"
+    _attr_icon = "mdi:cash-sync"
+    _attr_native_unit_of_measurement = "$"
+    _attr_state_class = SensorStateClass.MEASUREMENT
+    _attr_suggested_display_precision = 2
+
+    @property
+    def native_value(self) -> float:
+        return self.m.token_bank_value(self.child)
+
+
 class Total(_ChildSensor):
-    kind, label = "total", "Bank + today"
+    kind, label = "total", "Total value"
     _attr_icon = "mdi:piggy-bank-outline"
     _attr_native_unit_of_measurement = "$"
     _attr_state_class = SensorStateClass.MEASUREMENT
@@ -118,7 +131,12 @@ class Total(_ChildSensor):
 
     @property
     def native_value(self) -> float:
-        return round(self.m.bank(self.child) + self.m.earnings(self.child), 2)
+        return self.m.total_value(self.child)
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        return {"bank": self.m.bank(self.child), "token_bank_value": self.m.token_bank_value(self.child),
+                "earnings_today": self.m.earnings(self.child)}
 
 
 class Status(ChoresEntity, SensorEntity):

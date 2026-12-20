@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.2
+- **Points are now tokens.** A chore is worth tokens; "Points today" → **Tokens today**, "Extra points" → **Extra tokens**, "$ per point" → **$ per token**, and the saved-up total is the **Token bank**.
+- **The nightly payout adds tokens to the Token bank** instead of paying money. The approval notification still shows each kid's day in dollars.
+- **Transfer to bank:** set a child's **Transfer amount** and press **Transfer to bank** to move tokens into the $ bank at their $ per token, to the penny. There's also a `transfer_tokens` action (leave `tokens` out to move everything).
+- New **Token bank value** ($) sensor. **Bank + today** is now **Total value**: bank + everything in tokens, in dollars.
+- Chore tokens can go up to 100 (was 10).
+- Entity IDs renamed to match (e.g. `number.family_chores_trustin_token_bank`, `sensor.family_chores_trustin_tokens_today`, `number.family_chores_trustin_make_bed_tokens`). Existing entities are renamed automatically on upgrade, keeping their values and history.
+
 ## 0.1.1
 - **New layout on the integration page:** one **General Chores** row and one **Kid Chores** row, each with a ⚙ menu to add, edit or remove chores, instead of one row per chore. In 0.1.0, the child and General Chores devices jumped to whichever chore was added last.
 - Each child's chore switches and weights now belong to that child's row, so every device sits under exactly one row.
