@@ -128,9 +128,10 @@ async def test_entities_and_points(hass: HomeAssistant) -> None:
 
     dev = dr.async_get(hass)
     ours = [d for d in dev.devices.values() if any(i[0] == DOMAIN for i in d.identifiers)]
-    assert {d.name for d in ours} == {"HA Family Chores", "General Chores", "Kid Chores", "Trustin", "Faith"}
+    assert {d.name for d in ours} == {"HA Family Chores", "General Chores", "Kid Chores", "Trustin", "Faith",
+                                      "Trustin Chores", "Faith Chores"}
     assert hass.states.get("sensor.family_chores_kid_chores").attributes["Mow Lawn"] == ["Trustin"]
-    assert hass.states.get("switch.family_chores_trustin_make_bed").name == "Trustin Make Bed"
+    assert hass.states.get("switch.family_chores_trustin_make_bed").name == "Trustin Chores Make Bed"
 
 
 # ── Nightly flow ───────────────────────────────────────────────────────
@@ -375,7 +376,7 @@ async def test_each_device_under_one_entry(hass: HomeAssistant) -> None:
     for d in dr.async_get(hass).devices.values():
         sub_id = next(iter(d.config_entries_subentries.get(entry.entry_id, {None})))
         if sub_id:
-            assert kinds[sub_id] == d.name
+            assert d.name in (kinds[sub_id], f"{kinds[sub_id]} Chores")
 
 
 async def test_fixed_entries_made_and_add_button_aborts(hass: HomeAssistant) -> None:
@@ -515,6 +516,8 @@ async def test_transfer_button_and_action(hass: HomeAssistant) -> None:
     m.adjust_tokens("trustin", 50, "test")
     await hass.async_block_till_done()
     assert float(val(hass, "sensor.family_chores_trustin_token_bank_value")) == 7.0
+    await hass.services.async_call("select", "select_option", {"entity_id": "select.family_chores_trustin_transfer_in",
+                                                               "option": "Tokens"}, blocking=True)
     # Nothing set yet
     with pytest.raises(Exception):
         await hass.services.async_call("button", "press", {"entity_id": "button.family_chores_trustin_transfer_to_bank"},
@@ -578,3 +581,178 @@ async def test_renames_011_entity_ids(hass: HomeAssistant) -> None:
         assert hass.states.get(eid), eid
     for obj in old.values():
         assert ent.async_get(f"number.{obj}") is None and ent.async_get(f"sensor.{obj}") is None
+
+
+# ── 0.1.3 ──────────────────────────────────────────────────────────────
+async def test_transfer_in_dollars_rounds_tokens_up(hass: HomeAssistant) -> None:
+    entry = await setup(hass)
+    m = entry.runtime_data
+    await hass.services.async_call("number", "set_value", {"entity_id": "number.family_chores_trustin_rate",
+                                                           "value": 0.0975}, blocking=True)
+    m.adjust_tokens("trustin", 200, "test")
+    await hass.async_block_till_done()
+    assert val(hass, "select.family_chores_trustin_transfer_in") == "Dollars"           # default
+    await hass.services.async_call("number", "set_value", {"entity_id": "number.family_chores_trustin_transfer_amount",
+                                                           "value": 10}, blocking=True)
+    prev = hass.states.get("sensor.family_chores_trustin_transfer_preview")
+    assert prev.state == "103" and prev.attributes["unit_of_measurement"] == "tokens"
+    assert prev.attributes["enough_tokens"] is True and prev.attributes["bank_after"] == 20.0
+    await hass.services.async_call("button", "press", {"entity_id": "button.family_chores_trustin_transfer_to_bank"},
+                                   blocking=True)
+    assert val(hass, "number.family_chores_trustin_bank") == "20.0"                      # exactly $10 more
+    assert val(hass, "number.family_chores_trustin_token_bank") == "97.0"                # 200 − 103
+    # Not enough tokens: refused, nothing changes
+    await hass.services.async_call("number", "set_value", {"entity_id": "number.family_chores_trustin_transfer_amount",
+                                                           "value": 50}, blocking=True)
+    assert hass.states.get("sensor.family_chores_trustin_transfer_preview").attributes["enough_tokens"] is False
+    with pytest.raises(Exception):
+        await hass.services.async_call("button", "press",
+                                       {"entity_id": "button.family_chores_trustin_transfer_to_bank"}, blocking=True)
+    assert val(hass, "number.family_chores_trustin_bank") == "20.0"
+    # Action with dollars
+    res = await hass.services.async_call(DOMAIN, "transfer_tokens", {"child": "trustin", "dollars": 1},
+                                         blocking=True, return_response=True)
+    assert res == {"dollars": 1.0, "bank": 21.0, "token_bank": 86.0}                    # 11 tokens taken
+    assert any(h.get("what") == "transfer" and h.get("tokens") == 103 and h.get("amount") == 10
+               for h in m.data["history"])
+
+
+async def test_preview_in_tokens_mode_and_mode_switch_resets(hass: HomeAssistant) -> None:
+    await setup(hass)
+    await hass.services.async_call("number", "set_value", {"entity_id": "number.family_chores_trustin_transfer_amount",
+                                                           "value": 3.5}, blocking=True)
+    await hass.services.async_call("select", "select_option", {"entity_id": "select.family_chores_trustin_transfer_in",
+                                                               "option": "Tokens"}, blocking=True)
+    assert val(hass, "number.family_chores_trustin_transfer_amount") == "0.0"
+    assert hass.states.get("number.family_chores_trustin_transfer_amount").attributes["step"] == 1
+    await hass.services.async_call("number", "set_value", {"entity_id": "number.family_chores_trustin_transfer_amount",
+                                                           "value": 50}, blocking=True)
+    prev = hass.states.get("sensor.family_chores_trustin_transfer_preview")
+    assert float(prev.state) == 7.0 and prev.attributes["unit_of_measurement"] == "$"
+
+
+async def test_limits_and_no_units(hass: HomeAssistant) -> None:
+    await setup(hass)
+    w = hass.states.get("number.family_chores_trustin_mow_lawn_tokens")
+    assert w.attributes["max"] == 1000 and "unit_of_measurement" not in w.attributes
+    assert hass.states.get("number.family_chores_trustin_extra_tokens").attributes["max"] == 1000
+    for eid in ("number.family_chores_trustin_bank", "number.family_chores_trustin_token_bank",
+                "number.family_chores_trustin_rate", "number.family_chores_general_kitchen_tokens",
+                "number.family_chores_reminder_minutes", "number.family_chores_trustin_transfer_amount"):
+        assert "unit_of_measurement" not in hass.states.get(eid).attributes, eid
+    assert hass.states.get("sensor.family_chores_trustin_tokens_today").attributes["unit_of_measurement"] == "tokens"
+    await hass.services.async_call("number", "set_value", {"entity_id": "number.family_chores_trustin_mow_lawn_tokens",
+                                                           "value": 150}, blocking=True)
+    assert val(hass, "number.family_chores_trustin_mow_lawn_tokens") == "150.0"
+
+
+async def test_two_devices_per_child(hass: HomeAssistant) -> None:
+    entry = await setup(hass)
+    dev = dr.async_get(hass)
+    ent = er.async_get(hass)
+    money = dev.async_get_device(identifiers={(DOMAIN, f"{entry.entry_id}_child_trustin")})
+    chores = dev.async_get_device(identifiers={(DOMAIN, f"{entry.entry_id}_child_trustin_chores")})
+    assert money.name == "Trustin" and chores.name == "Trustin Chores"
+    assert chores.via_device_id == money.id
+    on_chores = {"switch.family_chores_trustin_make_bed", "number.family_chores_trustin_make_bed_tokens",
+                 "number.family_chores_trustin_extra_tokens", "sensor.family_chores_trustin_tokens_today"}
+    on_money = {"number.family_chores_trustin_bank", "number.family_chores_trustin_token_bank",
+                "select.family_chores_trustin_transfer_in", "number.family_chores_trustin_transfer_amount",
+                "button.family_chores_trustin_transfer_to_bank", "sensor.family_chores_trustin_transfer_preview",
+                "number.family_chores_trustin_rate", "sensor.family_chores_trustin_earnings_today"}
+    for eid in on_chores:
+        assert ent.async_get(eid).device_id == chores.id, eid
+    for eid in on_money:
+        assert ent.async_get(eid).device_id == money.id, eid
+    child_sub = next(s.subentry_id for s in entry.subentries.values() if s.data.get("slug") == "trustin")
+    assert dev.async_get(chores.id).config_entries_subentries[entry.entry_id] == {child_sub}
+    # Deleting the child removes both
+    hass.config_entries.async_remove_subentry(entry, child_sub)
+    await hass.async_block_till_done()
+    assert dev.async_get(money.id) is None and dev.async_get(chores.id) is None
+
+
+async def test_chore_entities_move_to_chores_device_on_upgrade(hass: HomeAssistant) -> None:
+    entry = MockConfigEntry(domain=DOMAIN, title="HA Family Chores", subentries_data=base_subs())
+    entry.add_to_hass(hass)
+    dev = dr.async_get(hass)
+    ent = er.async_get(hass)
+    trustin = next(s.subentry_id for s in entry.subentries.values() if s.data.get("slug") == "trustin")
+    old_dev = dev.async_get_or_create(config_entry_id=entry.entry_id, config_subentry_id=trustin,
+                                      identifiers={(DOMAIN, f"{entry.entry_id}_child_trustin")}, name="Trustin")
+    ent.async_get_or_create("switch", DOMAIN, f"{entry.entry_id}_k:make_bed:trustin_switch", config_entry=entry,
+                            config_subentry_id=trustin, device_id=old_dev.id,
+                            suggested_object_id="family_chores_trustin_make_bed")
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    chores = dev.async_get_device(identifiers={(DOMAIN, f"{entry.entry_id}_child_trustin_chores")})
+    assert ent.async_get("switch.family_chores_trustin_make_bed").device_id == chores.id
+
+
+async def _fix(hass, issue_id, user_input):
+    from homeassistant.components.repairs import repairs_flow_manager
+    from homeassistant.setup import async_setup_component
+    assert await async_setup_component(hass, "repairs", {})
+    flow = repairs_flow_manager(hass)
+    r = await flow.async_init(DOMAIN, data={"issue_id": issue_id})
+    assert r["type"] is FlowResultType.FORM, r
+    return await flow.async_configure(r["flow_id"], user_input)
+
+
+async def test_fix_no_approvers(hass: HomeAssistant) -> None:
+    dev_id, _ = await _phone(hass)
+    entry = await setup(hass)
+    issue = f"no_approvers_{entry.entry_id}"
+    assert ir.async_get(hass).async_get_issue(DOMAIN, issue).is_fixable
+    r = await _fix(hass, issue, {"approvers": [], "answer_recipients": [], "no_approval": False})
+    assert r["errors"] == {"base": "pick_phones"}
+    r = await _flows(hass).async_configure(r["flow_id"], {"approvers": [dev_id], "answer_recipients": [],
+                                                                  "no_approval": False})
+    assert r["type"] is FlowResultType.CREATE_ENTRY
+    await hass.async_block_till_done()
+    entry = hass.config_entries.async_get_entry(entry.entry_id)
+    assert entry.options["approvers"] == [dev_id]
+    assert ir.async_get(hass).async_get_issue(DOMAIN, issue) is None
+
+
+async def test_fix_no_approval_required(hass: HomeAssistant) -> None:
+    entry = await setup(hass)
+    r = await _fix(hass, f"no_approvers_{entry.entry_id}", {"no_approval": True})
+    assert r["type"] is FlowResultType.CREATE_ENTRY
+    await hass.async_block_till_done()
+    assert val(hass, "switch.family_chores_require_approval") == "off"
+    assert ir.async_get(hass).async_get_issue(DOMAIN, f"no_approvers_{entry.entry_id}") is None
+
+
+async def test_fix_old_automations(hass: HomeAssistant) -> None:
+    hass.states.async_set("automation.chores_nightly_payout", "on", {"id": "chores_nightly_payout"})
+    calls = async_mock_service(hass, "automation", "turn_off")
+    entry = await setup(hass)
+    r = await _fix(hass, f"old_automations_{entry.entry_id}", {})
+    assert r["type"] is FlowResultType.CREATE_ENTRY
+    assert calls[0].data["entity_id"] == ["automation.chores_nightly_payout"]
+
+
+async def test_fix_times(hass: HomeAssistant) -> None:
+    entry = await setup(hass)
+    await hass.services.async_call("time", "set_value", {"entity_id": "time.family_chores_approval_time",
+                                                         "time": "22:00:00"}, blocking=True)
+    await hass.async_block_till_done()
+    issue = f"time_order_{entry.entry_id}"
+    assert ir.async_get(hass).async_get_issue(DOMAIN, issue)
+    r = await _fix(hass, issue, {"approval_time": "22:00:00", "payout_time": "21:00:00", "reminder_minutes": 15})
+    assert r["errors"] == {"base": "approval_after_payout"}
+    r = await _flows(hass).async_configure(r["flow_id"], {"approval_time": "20:00:00",
+                                                                  "payout_time": "21:00:00", "reminder_minutes": 90})
+    assert r["errors"] == {"base": "reminder_out_of_range"}
+    r = await _flows(hass).async_configure(r["flow_id"], {"approval_time": "19:30:00",
+                                                                  "payout_time": "21:15:00", "reminder_minutes": 30})
+    assert r["type"] is FlowResultType.CREATE_ENTRY
+    await hass.async_block_till_done()
+    assert val(hass, "time.family_chores_payout_time") == "21:15:00"
+    assert ir.async_get(hass).async_get_issue(DOMAIN, issue) is None
+
+
+def _flows(hass):
+    from homeassistant.components.repairs import repairs_flow_manager
+    return repairs_flow_manager(hass)

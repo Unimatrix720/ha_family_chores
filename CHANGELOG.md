@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.3
+- **Transfer to bank in dollars or tokens.** New **Transfer in** dropdown per child, with **Dollars** as the default. In Dollars mode, the Bank gets exactly the amount and the tokens taken are rounded up to a whole token. The `transfer_tokens` action takes `dollars` too.
+- **Transfer preview** sensor per child: the tokens that will be taken (Dollars mode) or the dollars that will be added (Tokens mode), plus whether there are enough tokens.
+- **Two devices per child:** **Trustin** (money and tokens) and **Trustin Chores** (chore switches, chore tokens, extra tokens, tokens today). Entity IDs are unchanged; existing entities move automatically.
+- Chore tokens and extra tokens go up to **1000**.
+- Number boxes show just the value (no "8tokens" / "50$"). Sensors keep their units.
+- **Fix buttons on every Repair:** pick the approver phones (or turn off approval), turn off the old chores automations, or fix the approval/payout/reminder times.
+
 ## 0.1.2
 - **Points are now tokens.** A chore is worth tokens; "Points today" → **Tokens today**, "Extra points" → **Extra tokens**, "$ per point" → **$ per token**, and the saved-up total is the **Token bank**.
 - **The nightly payout adds tokens to the Token bank** instead of paying money. The approval notification still shows each kid's day in dollars.

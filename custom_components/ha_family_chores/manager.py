@@ -6,6 +6,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 import datetime as dt
 import logging
+import math
 from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
@@ -158,6 +159,7 @@ class ChoresManager:
             "tokens": stored.get("tokens", {}),
             "extra": stored.get("extra", {}),
             "transfer": stored.get("transfer", {}),
+            "transfer_mode": stored.get("transfer_mode", {}),
             "children": stored.get("children", {}),
             "day": stored.get("day", {}),
             "last_payout": stored.get("last_payout"),
@@ -210,6 +212,7 @@ class ChoresManager:
             self.data["rates"].pop(slug, None)
             self.data["extra"].pop(slug, None)
             self.data["transfer"].pop(slug, None)
+            self.data["transfer_mode"].pop(slug, None)
             for d in ("done", "weights"):
                 for k in [k for k in self.data[d] if k.startswith("k:") and k.endswith(f":{slug}")]:
                     self.data[d].pop(k)
@@ -325,24 +328,79 @@ class ChoresManager:
         self.data["transfer"][child] = float(value)
         self.changed()
 
-    def transfer(self, child: str, tokens: float | None, reason: str | None = None, by: str | None = None) -> float:
-        """Move tokens from the Token bank into the $ bank at the child's $ per token. Returns the dollars."""
+    def transfer_mode(self, child: str) -> str:
+        """'dollars' (default) or 'tokens' — what Transfer amount is in."""
+        return self.data["transfer_mode"].get(child, "dollars")
+
+    def set_transfer_mode(self, child: str, mode: str) -> None:
+        if mode != self.transfer_mode(child):
+            self.data["transfer_mode"][child] = mode
+            self.data["transfer"][child] = 0.0     # a dollar amount means nothing as tokens, and back
+            self.changed()
+
+    def tokens_for_dollars(self, child: str, dollars: float) -> int:
+        """Whole tokens needed to cover a dollar amount (rounded up)."""
+        rate = self.rate(child)
+        if rate <= 0:
+            raise ValueError(f"{self.children[child].name}'s $ per token is $0.00 — set it first")
+        return math.ceil(round(dollars / rate, 6))
+
+    def preview(self, child: str) -> dict[str, Any]:
+        """What Transfer to bank would do right now."""
+        amount = self.transfer_amount(child)
+        have = self.token_bank(child)
+        if self.transfer_mode(child) == "dollars":
+            dollars = round(amount, 2)
+            try:
+                tokens: float | None = self.tokens_for_dollars(child, dollars)
+            except ValueError:
+                tokens = None
+        else:
+            tokens, dollars = amount, round(amount * self.rate(child), 2)
+        enough = tokens is not None and tokens <= have
+        return {"mode": self.transfer_mode(child), "dollars": dollars, "tokens": tokens, "enough_tokens": enough,
+                "token_bank_after": (have - tokens) if enough else None,
+                "bank_after": round(self.bank(child) + dollars, 2) if enough else None}
+
+    def transfer(self, child: str, tokens: float | None = None, reason: str | None = None, by: str | None = None,
+                 dollars: float | None = None) -> float:
+        """Token bank → $ bank. Give tokens (× $ per token) or dollars (tokens rounded up); neither = everything.
+
+        Returns the dollars added to the bank.
+        """
         name = self.children[child].name
         have = self.token_bank(child)
-        tokens = have if tokens is None else float(tokens)
-        if tokens <= 0:
-            raise ValueError(f"Set how many of {name}'s tokens to transfer first")
-        if tokens > have:
-            raise ValueError(f"{name} only has {have:g} tokens")
-        dollars = round(tokens * self.rate(child), 2)
+        if dollars is not None:
+            dollars = round(float(dollars), 2)
+            if dollars <= 0:
+                raise ValueError(f"Set how many dollars of {name}'s tokens to transfer first")
+            tokens = self.tokens_for_dollars(child, dollars)
+            if tokens > have:
+                raise ValueError(f"${dollars:.2f} takes {tokens} tokens, but {name} only has {have:g}")
+        else:
+            tokens = have if tokens is None else float(tokens)
+            if tokens <= 0:
+                raise ValueError(f"Set how many of {name}'s tokens to transfer first")
+            if tokens > have:
+                raise ValueError(f"{name} only has {have:g} tokens")
+            dollars = round(tokens * self.rate(child), 2)
         self.data["tokens"][child] = have - tokens
         self.data["bank"][child] = round(self.bank(child) + dollars, 2)
         self.data["transfer"][child] = 0.0
         self.log("history", what="transfer", child=child, tokens=tokens, amount=dollars, detail=reason, by=by)
-        self.logbook(f"{name} moved {tokens:g} tokens to the bank: +${dollars:.2f} "
-                     f"(bank now ${self.bank(child):.2f}, {self.token_bank(child):g} tokens left)")
+        self.logbook(f"{name} moved ${dollars:.2f} ({tokens:g} tokens) to the bank — bank now "
+                     f"${self.bank(child):.2f}, {self.token_bank(child):g} tokens left")
         self.changed()
         return dollars
+
+    def transfer_now(self, child: str, reason: str) -> float:
+        """The Transfer to bank button: uses Transfer in + Transfer amount."""
+        amount = self.transfer_amount(child)
+        if self.transfer_mode(child) == "dollars":
+            return self.transfer(child, reason=reason, dollars=amount if amount > 0 else 0)
+        if amount <= 0:
+            raise ValueError(f"Set how many of {self.children[child].name}'s tokens to transfer first")
+        return self.transfer(child, tokens=amount, reason=reason)
 
     def extra(self, child: str) -> float:
         return float(self.data["extra"].get(child, 0))

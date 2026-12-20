@@ -20,13 +20,19 @@ from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.helpers.typing import ConfigType
 
 from .const import DOMAIN, OLD_AUTOMATION_IDS, OPT_APPROVERS, SET_REQUIRE_APPROVAL
-from .entity import expected_devices, expected_unique_ids, renamed_entity_ids
+from .entity import (
+    child_chores_device,
+    child_device,
+    expected_devices,
+    expected_unique_ids,
+    renamed_entity_ids,
+)
 from .manager import ChoresManager
 from .migrate import async_prepare_subentries
 
 _LOGGER = logging.getLogger(__name__)
 
-PLATFORMS = [Platform.BUTTON, Platform.NUMBER, Platform.SENSOR, Platform.SWITCH, Platform.TIME]
+PLATFORMS = [Platform.BUTTON, Platform.NUMBER, Platform.SELECT, Platform.SENSOR, Platform.SWITCH, Platform.TIME]
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
 type ChoresConfigEntry = ConfigEntry[ChoresManager]
@@ -43,6 +49,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ChoresConfigEntry) -> bo
     await m.async_load()
     _rename_entities(hass, m)
     entry.runtime_data = m
+    _make_child_devices(hass, m)
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     _cleanup(hass, m)
     await m.async_start()
@@ -85,6 +92,15 @@ def _rename_entities(hass: HomeAssistant, m: ChoresManager) -> None:
             reg.async_update_entity(ent.entity_id, new_entity_id=new_id)
 
 
+def _make_child_devices(hass: HomeAssistant, m: ChoresManager) -> None:
+    """Each child's money device first, so its Chores device can point to it (via_device)."""
+    dev_reg = dr.async_get(hass)
+    for slug, child in m.children.items():
+        for info in (child_device(m, slug), child_chores_device(m, slug)):
+            dev_reg.async_get_or_create(config_entry_id=m.entry.entry_id, config_subentry_id=child.subentry_id,
+                                        **info)
+
+
 def _cleanup(hass: HomeAssistant, m: ChoresManager) -> None:
     """Remove entities and devices whose child or chore no longer exists."""
     ent_reg = er.async_get(hass)
@@ -106,20 +122,23 @@ def _repairs(hass: HomeAssistant, m: ChoresManager) -> None:
     on = [s.entity_id for s in hass.states.async_all("automation")
           if s.attributes.get("id") in OLD_AUTOMATION_IDS and s.state == "on"]
     if on:
-        ir.async_create_issue(hass, DOMAIN, f"old_automations_{e}", is_fixable=False,
+        ir.async_create_issue(hass, DOMAIN, f"old_automations_{e}", is_fixable=True,
                               severity=ir.IssueSeverity.WARNING, translation_key="old_automations",
-                              translation_placeholders={"entities": ", ".join(on)})
+                              translation_placeholders={"entities": ", ".join(on)},
+                              data={"entry_id": e, "entities": on})
     else:
         ir.async_delete_issue(hass, DOMAIN, f"old_automations_{e}")
     problems = m.time_problems()
     if problems:
-        ir.async_create_issue(hass, DOMAIN, f"time_order_{e}", is_fixable=False,
-                              severity=ir.IssueSeverity.WARNING, translation_key=problems[0])
+        ir.async_create_issue(hass, DOMAIN, f"time_order_{e}", is_fixable=True,
+                              severity=ir.IssueSeverity.WARNING, translation_key=problems[0],
+                              data={"entry_id": e})
     else:
         ir.async_delete_issue(hass, DOMAIN, f"time_order_{e}")
     if m.setting(SET_REQUIRE_APPROVAL) and m.children and not m.entry.options.get(OPT_APPROVERS):
-        ir.async_create_issue(hass, DOMAIN, f"no_approvers_{e}", is_fixable=False,
-                              severity=ir.IssueSeverity.WARNING, translation_key="no_approvers")
+        ir.async_create_issue(hass, DOMAIN, f"no_approvers_{e}", is_fixable=True,
+                              severity=ir.IssueSeverity.WARNING, translation_key="no_approvers",
+                              data={"entry_id": e})
     else:
         ir.async_delete_issue(hass, DOMAIN, f"no_approvers_{e}")
 
@@ -161,7 +180,10 @@ def _register_services(hass: HomeAssistant) -> None:
         m = _manager(hass)
         child = _child(m, call.data["child"])
         try:
-            dollars = m.transfer(child, call.data.get("tokens"), call.data.get("reason") or "Transfer tokens action")
+            if call.data.get("tokens") is not None and call.data.get("dollars") is not None:
+                raise ValueError("Give tokens or dollars, not both")
+            dollars = m.transfer(child, call.data.get("tokens"), call.data.get("reason") or "Transfer tokens action",
+                                 dollars=call.data.get("dollars"))
         except ValueError as err:
             raise HomeAssistantError(str(err)) from err
         return {"dollars": dollars, "bank": m.bank(child), "token_bank": m.token_bank(child)}
@@ -182,6 +204,7 @@ def _register_services(hass: HomeAssistant) -> None:
         DOMAIN, "transfer_tokens", transfer,
         schema=vol.Schema({vol.Required("child"): cv.string,
                            vol.Optional("tokens"): vol.All(vol.Coerce(float), vol.Range(min=0)),
+                           vol.Optional("dollars"): vol.All(vol.Coerce(float), vol.Range(min=0)),
                            vol.Optional("reason"): cv.string}),
         supports_response=SupportsResponse.OPTIONAL)
     hass.services.async_register(

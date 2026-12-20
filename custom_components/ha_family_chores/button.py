@@ -52,6 +52,6 @@ class TransferButton(ChoresEntity, ButtonEntity):
 
     async def async_press(self) -> None:
         try:
-            self.m.transfer(self.child, self.m.transfer_amount(self.child), "Transfer to bank button")
+            self.m.transfer_now(self.child, "Transfer to bank button")
         except ValueError as err:
             raise HomeAssistantError(str(err)) from err

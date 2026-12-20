@@ -57,6 +57,14 @@ transfer_tokens:
           max: 1000000
           step: 1
           mode: box
+    dollars:
+      example: 10
+      selector:
+        number:
+          min: 0
+          max: 100000
+          step: 0.01
+          mode: box
     reason:
       example: Saving for a bike
       selector:

@@ -197,19 +197,86 @@
   "issues": {
     "old_automations": {
       "title": "Old chores automations are still on",
-      "description": "These automations from the chores installer are on: {entities}. HA Family Chores now does the approval and payout, so turn them off (or delete them) so nobody is paid twice."
+      "description": "These automations from the chores installer are on: {entities}. HA Family Chores now does the approval and payout, so turn them off (or delete them) so nobody is paid twice.",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Turn off the old chores automations?",
+            "description": "These will be turned off (not deleted): {entities}. HA Family Chores does the approval and payout now."
+          }
+        }
+      }
     },
     "approval_after_payout": {
       "title": "Chores approval time is after the payout time",
-      "description": "The approval request has to go out before the payout. Change the Approval time or Payout time on the HA Family Chores device."
+      "description": "The approval request has to go out before the payout. Change the Approval time or Payout time on the HA Family Chores device.",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Fix the chore times",
+            "description": "The approval request has to go out before the payout, and the reminder has to land between them.",
+            "data": {
+              "approval_time": "Approval time",
+              "payout_time": "Payout time",
+              "reminder_minutes": "Reminder minutes before payout"
+            }
+          }
+        },
+        "error": {
+          "approval_after_payout": "The approval time has to be before the payout time.",
+          "reminder_out_of_range": "With these times the reminder would land before the approval request. Lower the reminder minutes or move the times."
+        },
+        "abort": {
+          "not_loaded": "HA Family Chores isn't loaded."
+        }
+      }
     },
     "reminder_out_of_range": {
       "title": "Chores reminder lands outside the approval window",
-      "description": "The reminder is sent the set number of minutes before the payout, so it has to land after the approval time. Lower Reminder minutes before payout or move the times on the HA Family Chores device."
+      "description": "The reminder is sent the set number of minutes before the payout, so it has to land after the approval time. Lower Reminder minutes before payout or move the times on the HA Family Chores device.",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Fix the chore times",
+            "description": "The approval request has to go out before the payout, and the reminder has to land between them.",
+            "data": {
+              "approval_time": "Approval time",
+              "payout_time": "Payout time",
+              "reminder_minutes": "Reminder minutes before payout"
+            }
+          }
+        },
+        "error": {
+          "approval_after_payout": "The approval time has to be before the payout time.",
+          "reminder_out_of_range": "With these times the reminder would land before the approval request. Lower the reminder minutes or move the times."
+        },
+        "abort": {
+          "not_loaded": "HA Family Chores isn't loaded."
+        }
+      }
     },
     "no_approvers": {
       "title": "No phones set for chore approval",
-      "description": "Require approval is on, but no approver phones are set, so the nightly tokens will always be skipped. Choose phones in Settings → Devices & services → HA Family Chores → Configure, or turn off Require approval."
+      "description": "Require approval is on, but no approver phones are set, so the nightly tokens will always be skipped. Choose phones in Settings → Devices & services → HA Family Chores → Configure, or turn off Require approval.",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Who approves the chores?",
+            "description": "Pick the phones that get the nightly approval request with Yes and No buttons. Or tick the box to skip approval and add the tokens every night.",
+            "data": {
+              "approvers": "Approvers (get the request with Yes/No)",
+              "answer_recipients": "Tell about the answer (empty = the approvers)",
+              "no_approval": "Don't require approval — add the tokens every night"
+            }
+          }
+        },
+        "error": {
+          "pick_phones": "Pick at least one phone, or tick the box to not require approval."
+        },
+        "abort": {
+          "not_loaded": "HA Family Chores isn't loaded."
+        }
+      }
     }
   },
   "services": {
@@ -276,8 +343,8 @@
       }
     },
     "transfer_tokens": {
-      "name": "Transfer tokens to bank",
-      "description": "Moves tokens from a child's token bank into their $ bank at their $ per token.",
+      "name": "Transfer to bank",
+      "description": "Moves tokens from a child's token bank into their $ bank. Give dollars (tokens are rounded up) or tokens (× $ per token); give neither to move the whole token bank.",
       "fields": {
         "child": {
           "name": "Child",
@@ -285,7 +352,11 @@
         },
         "tokens": {
           "name": "Tokens",
-          "description": "How many to move. Leave empty to move the whole token bank."
+          "description": "How many tokens to move."
+        },
+        "dollars": {
+          "name": "Dollars",
+          "description": "How many dollars to move; the tokens taken are rounded up to whole tokens."
         },
         "reason": {
           "name": "Reason",

@@ -12,7 +12,8 @@ Everything is inside the integration. There are no helpers, automations, scripts
 |---|---|
 | **HA Family Chores** | Approval time, payout time, require approval, only notify when needed, reminder and its minutes, auto payout, approved today, status, last payout; buttons for Send approval now, Pay now and Reset today |
 | **General Chores** | A switch and a tokens number for each shared chore, plus today's general tokens. A checked general chore gives its tokens to **every** kid |
-| **One per child** | A switch and a tokens number for each of their chores; tokens today, extra tokens, token bank; $ per token, earnings today ($), token bank value ($), bank ($), total value ($); transfer amount and a **Transfer to bank** button |
+| **Trustin** (one per child: money and tokens) | Bank, token bank, Transfer in (Dollars/Tokens), transfer amount, **Transfer to bank** button, transfer preview; earnings today ($), token bank value ($), total value ($); $ per token |
+| **Trustin Chores** (one per child: the checklist) | A switch for each of their chores, extra tokens, tokens today; each chore's tokens in Configuration |
 
 Every entity ID starts with `family_chores_`, e.g. `switch.family_chores_trustin_make_bed` and `sensor.family_chores_trustin_earnings_today`.
 
@@ -33,12 +34,13 @@ The integration's page shows one row per part of the chart:
 | **HA Family Chores** | Settings | **Configure** → notifications |
 | **General Chores** | General Chores | **Add / Edit / Remove a general chore** (name, icon, tokens) |
 | **Kid Chores** | Kid Chores (lists the kid chores and who has each) | **Add / Edit / Remove a kid chore**. Pick **All kids** (children added later get it too) or only some kids; Edit lets you untick a kid |
-| **One per child** | That child | Rename |
+| **One per child** | **Trustin** (money and tokens) and **Trustin Chores** (the checklist) | Rename |
 
 - **+ Add child** (bottom of the page): name, cents per token (14 = $0.14) and a starting bank. The **+ Add general chores / kid chores** buttons there only say "already set up". Use those rows' gears instead.
 - Renaming keeps entity IDs, so dashboards keep working.
 - Deleting a child (⋮ → Delete) saves their bank, tokens and history to an archive first.
-- A chore's tokens and each child's $ per token are only starting values. Change them afterwards in each device's **Configuration** section.
+- A chore's tokens (up to 1000) and each child's $ per token are only starting values. Change them afterwards in each device's **Configuration** section: chore tokens on **Trustin Chores**, $ per token on **Trustin**.
+- Number boxes show just the value ("150", "50.00"). The name says whether it's tokens or dollars, and sensors keep their units.
 
 ### Notifications
 
@@ -60,11 +62,30 @@ Approvers are picked from the Home Assistant Companion app on each phone (Androi
 
 ### Moving tokens to the bank
 
-Whenever you decide, set a child's **Transfer amount** (tokens; the +/− buttons work) and press **Transfer to bank**. Those tokens leave the Token bank, and `tokens × $ per token` is added to the Bank, to the penny. You can't transfer more tokens than they have. The `ha_family_chores.transfer_tokens` action does the same from a script; leave `tokens` out to move the whole Token bank.
+Whenever you decide, on the child's device:
+
+1. **Transfer in**: choose **Dollars** (the default) or **Tokens**.
+2. **Transfer amount**: dollars and cents, or whole tokens. The +/− buttons work.
+3. **Transfer preview** shows the other side before you commit: in Dollars mode, the tokens that will be taken; in Tokens mode, the dollars that will go into the Bank. Its `enough_tokens` attribute is false if the Token bank can't cover it.
+4. Press **Transfer to bank**.
+
+- **Dollars mode:** the Bank gets exactly that amount, and the tokens taken are **rounded up to a whole token**. For example, $10.00 at $0.0975 per token is 102.56 tokens, so 103 are taken.
+- **Tokens mode:** `tokens × $ per token` goes into the Bank, to the penny.
+- If the Token bank doesn't have enough tokens, the transfer is refused and nothing changes.
+
+The `ha_family_chores.transfer_tokens` action does the same from a script. Give it `dollars` or `tokens`, or neither to move the whole Token bank.
 
 If Home Assistant was off at payout time, the payout runs when HA starts again that same evening. If it comes back after midnight, that day is skipped and recorded.
 
 Turn off **Auto payout** to pause the nightly schedule.
+
+## Repairs
+
+Problems show up under **Settings → Repairs**. Each one has a **Fix** button:
+
+- **No phones set for chore approval:** pick the approver phones, or turn off Require approval.
+- **Old chores automations are still on:** turn them off (they aren't deleted).
+- **Approval time after payout time, or the reminder lands outside the window:** fix the times in one form.
 
 ## Actions
 
@@ -86,7 +107,7 @@ If the chores installer's helpers are found during setup, you're asked whether t
 
 After the import:
 1. In **Configure**, choose the approver phones.
-2. Turn off **Chores Nightly Payout** and **Chores Parent Approval**. A Repair reminds you while either is on, so nobody is paid twice.
+2. Turn off **Chores Nightly Payout** and **Chores Parent Approval**. A Repair reminds you while either is on, so nobody is paid twice; its **Fix** button turns them off for you.
 3. Point your dashboard at the new `family_chores_` entities (examples below).
 4. Once you're happy, delete the old `chores_*` helpers, template sensors and automations.
 
@@ -109,7 +130,7 @@ cards:
       rows: 1
   - type: tile
     entity: number.family_chores_trustin_bank
-    name: Current Money
+    name: Bank ($)
     icon: mdi:currency-usd
     vertical: false
     features_position: bottom
@@ -164,13 +185,21 @@ cards:
     tap_action:
       action: none
   - type: tile
+    entity: select.family_chores_trustin_transfer_in
+    name: Transfer In
+    vertical: false
+  - type: tile
     entity: number.family_chores_trustin_transfer_amount
-    name: Transfer Tokens
+    name: Transfer Amount
     vertical: false
     features_position: inline
     features:
       - type: numeric-input
         style: buttons
+  - type: tile
+    entity: sensor.family_chores_trustin_transfer_preview
+    name: Transfer Preview
+    vertical: false
   - type: tile
     entity: button.family_chores_trustin_transfer_to_bank
     name: Transfer to Bank

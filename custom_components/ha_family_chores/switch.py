@@ -11,7 +11,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from .const import SET_AUTO_PAYOUT, SET_ONLY_WHEN_NEEDED, SET_REMINDER, SET_REQUIRE_APPROVAL
-from .entity import ChoresEntity, child_device, general_device, settings_device
+from .entity import ChoresEntity, child_chores_device, general_device, settings_device
 from .manager import ChoresManager, gkey, kkey
 
 
@@ -29,7 +29,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry,
         add([ChoreSwitch(m, gkey(g.slug), f"general_{g.slug}", g.name, g.icon, general_device(m))],
             config_subentry_id=g.subentry_id)
     for c, child in m.children.items():
-        add([ChoreSwitch(m, kkey(chore.slug, c), f"{c}_{chore.slug}", chore.name, chore.icon, child_device(m, c))
+        add([ChoreSwitch(m, kkey(chore.slug, c), f"{c}_{chore.slug}", chore.name, chore.icon,
+                             child_chores_device(m, c))
              for chore in m.kid_chores_for(c)], config_subentry_id=child.subentry_id)
 
 

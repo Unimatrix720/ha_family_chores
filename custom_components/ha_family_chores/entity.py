@@ -34,6 +34,14 @@ def child_device(m: ChoresManager, child: str) -> DeviceInfo:
                       sw_version=VERSION, entry_type=DeviceEntryType.SERVICE)
 
 
+def child_chores_device(m: ChoresManager, child: str) -> DeviceInfo:
+    """The child's chore checklist: chore switches, chore tokens, extra tokens, tokens today."""
+    return DeviceInfo(identifiers={(DOMAIN, f"{m.entry.entry_id}_child_{child}_chores")},
+                      name=f"{m.children[child].name} Chores", manufacturer="HA Family Chores", model="Child chores",
+                      sw_version=VERSION, entry_type=DeviceEntryType.SERVICE,
+                      via_device=(DOMAIN, f"{m.entry.entry_id}_child_{child}"))
+
+
 class ChoresEntity(Entity):
     """Every entity reads from the manager and refreshes when it changes."""
 
@@ -67,7 +75,8 @@ def expected_unique_ids(m: ChoresManager) -> set[str]:
         ids |= {f"{e}_g:{g}_switch", f"{e}_g:{g}_weight"}
     for c in m.children:
         ids |= {f"{e}_{c}_{k}" for k in ("rate", "bank", "tokens", "extra", "points", "earnings", "total",
-                                         "token_bank_value", "transfer_amount", "transfer_to_bank")}
+                                         "token_bank_value", "transfer_amount", "transfer_to_bank",
+                                         "transfer_in", "transfer_preview")}
     for chore in m.kid_chores.values():
         for c in chore.kids:
             ids |= {f"{e}_k:{chore.slug}:{c}_switch", f"{e}_k:{chore.slug}:{c}_weight"}
@@ -76,7 +85,8 @@ def expected_unique_ids(m: ChoresManager) -> set[str]:
 
 def expected_devices(m: ChoresManager) -> set[str]:
     e = m.entry.entry_id
-    return {f"{e}_settings", f"{e}_general", f"{e}_kid_chores"} | {f"{e}_child_{c}" for c in m.children}
+    return ({f"{e}_settings", f"{e}_general", f"{e}_kid_chores"} | {f"{e}_child_{c}" for c in m.children}
+            | {f"{e}_child_{c}_chores" for c in m.children})
 
 
 def renamed_entity_ids(m: ChoresManager) -> dict[str, str]:

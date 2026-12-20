@@ -12,7 +12,14 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.util import dt as dt_util
 
 from .const import STATUSES
-from .entity import ChoresEntity, child_device, general_device, kid_chores_device, settings_device
+from .entity import (
+    ChoresEntity,
+    child_chores_device,
+    child_device,
+    general_device,
+    kid_chores_device,
+    settings_device,
+)
 from .manager import ChoresManager, gkey, kkey
 
 
@@ -25,7 +32,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry,
     if m.kid_sub_id:
         add([KidChoresSummary(m)], config_subentry_id=m.kid_sub_id)
     for slug, child in m.children.items():
-        add([TokensToday(m, slug), Earnings(m, slug), TokenBankValue(m, slug), Total(m, slug)],
+        add([TokensToday(m, slug), Earnings(m, slug), TokenBankValue(m, slug), Total(m, slug), TransferPreview(m, slug)],
             config_subentry_id=child.subentry_id)
 
 
@@ -67,15 +74,17 @@ class KidChoresSummary(ChoresEntity, SensorEntity):
 class _ChildSensor(ChoresEntity, SensorEntity):
     kind = ""
     label = ""
+    on_chores_device = False
 
     def __init__(self, m: ChoresManager, child: str) -> None:
-        super().__init__(m, "sensor", f"{child}_{self.kind}", f"{child}_{self.kind}", self.label,
-                         child_device(m, child))
+        device = child_chores_device(m, child) if self.on_chores_device else child_device(m, child)
+        super().__init__(m, "sensor", f"{child}_{self.kind}", f"{child}_{self.kind}", self.label, device)
         self.child = child
 
 
 class TokensToday(_ChildSensor):
     kind, label = "points", "Tokens today"     # unique ID kept from 0.1.0
+    on_chores_device = True
     _attr_icon = "mdi:star-circle"
     _attr_native_unit_of_measurement = "tokens"
     _attr_state_class = SensorStateClass.MEASUREMENT
@@ -137,6 +146,30 @@ class Total(_ChildSensor):
     def extra_state_attributes(self) -> dict[str, Any]:
         return {"bank": self.m.bank(self.child), "token_bank_value": self.m.token_bank_value(self.child),
                 "earnings_today": self.m.earnings(self.child)}
+
+
+class TransferPreview(_ChildSensor):
+    """The other side of Transfer to bank: tokens taken (dollars mode) or dollars added (tokens mode)."""
+
+    kind, label = "transfer_preview", "Transfer preview"
+    _attr_icon = "mdi:bank-transfer"
+
+    @property
+    def native_value(self) -> float | None:
+        p = self.m.preview(self.child)
+        return p["tokens"] if p["mode"] == "dollars" else p["dollars"]
+
+    @property
+    def native_unit_of_measurement(self) -> str:
+        return "tokens" if self.m.transfer_mode(self.child) == "dollars" else "$"
+
+    @property
+    def suggested_display_precision(self) -> int:
+        return 0 if self.m.transfer_mode(self.child) == "dollars" else 2
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        return self.m.preview(self.child)
 
 
 class Status(ChoresEntity, SensorEntity):
