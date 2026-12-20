@@ -1,0 +1,57 @@
+pay_now:
+send_approval:
+reset_today:
+adjust_bank:
+  fields:
+    child:
+      required: true
+      example: Trustin
+      selector:
+        text:
+    amount:
+      required: true
+      example: -5
+      selector:
+        number:
+          min: -100000
+          max: 100000
+          step: 0.01
+          mode: box
+          unit_of_measurement: "$"
+    reason:
+      example: Spent at the store
+      selector:
+        text:
+adjust_tokens:
+  fields:
+    child:
+      required: true
+      example: Trustin
+      selector:
+        text:
+    amount:
+      required: true
+      example: -10
+      selector:
+        number:
+          min: -1000000
+          max: 1000000
+          step: 1
+          mode: box
+    reason:
+      example: Traded for screen time
+      selector:
+        text:
+get_history:
+  fields:
+    child:
+      example: Trustin
+      selector:
+        text:
+    days:
+      default: 30
+      selector:
+        number:
+          min: 1
+          max: 365
+          mode: box

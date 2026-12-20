@@ -1,0 +1,15 @@
+{
+  "domain": "ha_family_chores",
+  "name": "HA Family Chores",
+  "after_dependencies": ["logbook", "mobile_app", "person"],
+  "codeowners": ["@Unimatrix720"],
+  "config_flow": true,
+  "dependencies": [],
+  "documentation": "https://github.com/Unimatrix720/ha_family_chores",
+  "integration_type": "service",
+  "iot_class": "local_push",
+  "issue_tracker": "https://github.com/Unimatrix720/ha_family_chores/issues",
+  "requirements": [],
+  "single_config_entry": true,
+  "version": "0.1.0"
+}

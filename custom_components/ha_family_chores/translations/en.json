@@ -1,0 +1,233 @@
+{
+  "config": {
+    "step": {
+      "import_old": {
+        "title": "Import from the chores helpers?",
+        "description": "Found the chores helpers from the chores installer:\n\n- Kids: {kids}\n- General chores: {general}\n- Kid chores: {kid_chores}\n- Money in the banks: ${bank}\n\nImport them? Kids, chores, weights, rates, banks, tokens, extra points and the approval and payout times come across. Nothing old is changed or deleted. Turn off the old Chores Nightly Payout and Chores Parent Approval automations afterwards so nobody gets paid twice.",
+        "data": {
+          "import_old": "Import the chores helpers"
+        }
+      }
+    },
+    "abort": {
+      "single_instance_allowed": "HA Family Chores is already set up."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Notifications",
+        "description": "Who gets the nightly approval request (with Yes and No buttons) and who's told the answer. In the message, {totals} becomes each kid's earnings, e.g. Trustin $0.84, Faith $1.20.",
+        "data": {
+          "approvers": "Approvers (get the request with Yes/No)",
+          "answer_recipients": "Tell about the answer (empty = the approvers)",
+          "title": "Request title",
+          "message": "Request message",
+          "summary": "Send a summary after each payout"
+        }
+      }
+    }
+  },
+  "config_subentries": {
+    "child": {
+      "title": "Child",
+      "entry_type": "Child",
+      "initiate_flow": {
+        "user": "Add child"
+      },
+      "step": {
+        "user": {
+          "title": "Add a child",
+          "description": "They get every kid chore set to All kids. The rate and bank are starting values; change them later on the child's device.",
+          "data": {
+            "name": "Name",
+            "rate_cents": "Cents per point (14 = $0.14)",
+            "start_bank": "Starting bank"
+          }
+        },
+        "reconfigure": {
+          "title": "Rename child",
+          "description": "Entity IDs stay the same so dashboards keep working.",
+          "data": {
+            "name": "Name"
+          }
+        }
+      },
+      "error": {
+        "bad_name": "That name can't be used.",
+        "already_exists": "There's already a child with that name."
+      },
+      "abort": {
+        "reconfigure_successful": "Saved."
+      }
+    },
+    "general_chore": {
+      "title": "General chore",
+      "entry_type": "General chore",
+      "initiate_flow": {
+        "user": "Add general chore"
+      },
+      "step": {
+        "user": {
+          "title": "Add a general chore",
+          "description": "A shared chore. When it's checked, every kid gets its points.",
+          "data": {
+            "name": "Name",
+            "icon": "Icon",
+            "weight": "Points"
+          }
+        },
+        "reconfigure": {
+          "title": "Edit general chore",
+          "description": "Change the points on the General Chores device.",
+          "data": {
+            "name": "Name",
+            "icon": "Icon"
+          }
+        }
+      },
+      "error": {
+        "bad_name": "That name can't be used.",
+        "already_exists": "There's already a general chore with that name."
+      },
+      "abort": {
+        "reconfigure_successful": "Saved."
+      }
+    },
+    "kid_chore": {
+      "title": "Kid chore",
+      "entry_type": "Kid chore",
+      "initiate_flow": {
+        "user": "Add kid chore"
+      },
+      "step": {
+        "user": {
+          "title": "Add a kid chore",
+          "description": "Each kid you pick gets their own copy. Pick All kids and kids added later get it too.",
+          "data": {
+            "name": "Name",
+            "icon": "Icon",
+            "weight": "Points",
+            "kids": "Kids"
+          }
+        },
+        "reconfigure": {
+          "title": "Edit kid chore",
+          "description": "Untick a kid to remove the chore from them. Change the points on each child's device.",
+          "data": {
+            "name": "Name",
+            "icon": "Icon",
+            "kids": "Kids"
+          }
+        }
+      },
+      "error": {
+        "bad_name": "That name can't be used.",
+        "already_exists": "There's already a kid chore with that name.",
+        "no_kids": "Pick at least one kid."
+      },
+      "abort": {
+        "reconfigure_successful": "Saved."
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "status": {
+        "name": "Status",
+        "state": {
+          "waiting": "Waiting",
+          "nothing_to_approve": "Nothing to approve",
+          "approval_sent": "Approval sent",
+          "reminder_sent": "Reminder sent",
+          "approved": "Approved",
+          "declined": "Declined",
+          "paid": "Paid",
+          "skipped": "Skipped"
+        }
+      }
+    }
+  },
+  "issues": {
+    "old_automations": {
+      "title": "Old chores automations are still on",
+      "description": "These automations from the chores installer are on: {entities}. HA Family Chores now does the approval and payout, so turn them off (or delete them) so nobody is paid twice."
+    },
+    "approval_after_payout": {
+      "title": "Chores approval time is after the payout time",
+      "description": "The approval request has to go out before the payout. Change the Approval time or Payout time on the HA Family Chores device."
+    },
+    "reminder_out_of_range": {
+      "title": "Chores reminder lands outside the approval window",
+      "description": "The reminder is sent the set number of minutes before the payout, so it has to land after the approval time. Lower Reminder minutes before payout or move the times on the HA Family Chores device."
+    },
+    "no_approvers": {
+      "title": "No phones set for chore approval",
+      "description": "Require approval is on, but no approver phones are set, so the payout will always be skipped. Choose phones in Settings → Devices & services → HA Family Chores → Configure, or turn off Require approval."
+    }
+  },
+  "services": {
+    "pay_now": {
+      "name": "Pay now",
+      "description": "Runs the payout now, with the same approval rules as the nightly payout, then starts a new day."
+    },
+    "send_approval": {
+      "name": "Send approval",
+      "description": "Sends the approval request to the approver phones now."
+    },
+    "reset_today": {
+      "name": "Reset today",
+      "description": "Clears today's checkmarks and extra points without paying."
+    },
+    "adjust_bank": {
+      "name": "Adjust bank",
+      "description": "Adds to or takes from a child's bank, with a reason in the history.",
+      "fields": {
+        "child": {
+          "name": "Child",
+          "description": "The child's name."
+        },
+        "amount": {
+          "name": "Amount",
+          "description": "Dollars; negative to take money out."
+        },
+        "reason": {
+          "name": "Reason",
+          "description": "Shown in the history and logbook."
+        }
+      }
+    },
+    "adjust_tokens": {
+      "name": "Adjust tokens",
+      "description": "Adds to or takes from a child's tokens, with a reason in the history.",
+      "fields": {
+        "child": {
+          "name": "Child",
+          "description": "The child's name."
+        },
+        "amount": {
+          "name": "Amount",
+          "description": "Tokens; negative to spend them."
+        },
+        "reason": {
+          "name": "Reason",
+          "description": "Shown in the history and logbook."
+        }
+      }
+    },
+    "get_history": {
+      "name": "Get history",
+      "description": "Returns payouts, skips, approvals and adjustments.",
+      "fields": {
+        "child": {
+          "name": "Child",
+          "description": "Only this child (and events for everyone)."
+        },
+        "days": {
+          "name": "Days",
+          "description": "How many days back."
+        }
+      }
+    }
+  }
+}
