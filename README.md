@@ -11,7 +11,7 @@ Everything is inside the integration. There are no helpers, automations, scripts
 | Device | What's on it |
 |---|---|
 | **HA Family Chores** | Approval time, payout time, require approval, only notify when needed, reminder and its minutes, auto payout, approved today, status, last payout; buttons for Send approval now, Pay now and Reset today |
-| **General Chores** | A switch and a tokens number for each shared chore, plus today's general tokens. A checked general chore gives its tokens to **every** kid |
+| **General Chores** | A switch and a weight (tokens) for each shared chore, plus today's general tokens. A checked general chore gives its weight in tokens to **every** kid |
 | **Trustin** (one per child: money and tokens) | Bank, token bank, Transfer in (Dollars/Tokens), transfer amount, **Transfer to bank** button, transfer preview; earnings today ($), token bank value ($), total value ($); $ per token |
 | **Trustin Chores** (one per child: the checklist) | A switch for each of their chores, extra tokens, tokens today; each chore's tokens in Configuration |
 
@@ -31,20 +31,22 @@ The integration's page shows one row per part of the chart:
 
 | Row | Device | ⚙ (gear) |
 |---|---|---|
-| **HA Family Chores** | Settings | **Configure** → notifications |
-| **General Chores** | General Chores | **Add / Edit / Remove a general chore** (name, icon, tokens) |
-| **Kid Chores** | Kid Chores (lists the kid chores and who has each) | **Add / Edit / Remove a kid chore**. Pick **All kids** (children added later get it too) or only some kids; Edit lets you untick a kid |
-| **One per child** | **Trustin** (money and tokens) and **Trustin Chores** (the checklist) | Rename |
+| **1. General Settings** | HA Family Chores (settings) | Notifications (same as **Configure**) |
+| **2. General Chores** | General Chores | **Add / Edit / Remove a general chore** (name, icon, weight) |
+| **3. Kid Chores** | Kid Chores (lists the kid chores and who has each) | **Add / Edit / Remove a kid chore**. Pick **All kids** (children added later get it too) or only some kids. Edit changes the **default weight**, and **Also set every kid's weight to this now** (ticked by default) updates every kid's weight too |
+| **Kid 1 Trustin**, **Kid 2 Faith**, … | **Trustin** (money and tokens) and **Trustin Chores** (the checklist) | Edit child: name, **Kid number** (the order on this page) and **Also change entity IDs** |
 
-- **+ Add child** (bottom of the page): name, cents per token (14 = $0.14) and a starting bank. The **+ Add general chores / kid chores** buttons there only say "already set up". Use those rows' gears instead.
+- **+ Add child** (bottom of the page): name, **Kid number** (1–9, sets the order), cents per token (14 = $0.14) and a starting bank. The **+ Add general settings / general chores / kid chores** buttons only say "already set up". Use those rows' gears instead.
+- The numbers keep the rows in order: the three fixed rows first, then Kid 1–9.
+- **Renaming a child with Also change entity IDs** (ticked by default) moves every one of their entities to the new name, e.g. `switch.family_chores_faith_make_bed` → `switch.family_chores_faithy_make_bed`. Values and history stay. Dashboards and automations using the old IDs need updating. It's refused if the new IDs are already taken.
 - Renaming keeps entity IDs, so dashboards keep working.
 - Deleting a child (⋮ → Delete) saves their bank, tokens and history to an archive first.
-- A chore's tokens (up to 1000) and each child's $ per token are only starting values. Change them afterwards in each device's **Configuration** section: chore tokens on **Trustin Chores**, $ per token on **Trustin**.
+- A chore's **weight** is the tokens it's worth, up to 1000. A kid's weight for a chore is in the **Configuration** section of their Chores device, e.g. "Mow Lawn weight" (`number.family_chores_trustin_mow_lawn_weight`). Each child's $ per token is in the Configuration section of their main device.
 - Number boxes show just the value ("150", "50.00"). The name says whether it's tokens or dollars, and sensors keep their units.
 
 ### Notifications
 
-**Configure** (on the integration's page) sets:
+**Configure** (on the integration's page), or the ⚙ on **1. General Settings**, sets:
 
 - **Approvers**: the phones that get the nightly request with **Yes** / **No** buttons.
 - **Tell about the answer**: who hears "Charity approved today's chore totals." If you leave this empty, the approvers are told.
@@ -103,7 +105,7 @@ Banks, token banks and a year of history are kept in the integration's own stora
 
 ## Moving from the chores installer (`chores_*` helpers)
 
-If the chores installer's helpers are found during setup, you're asked whether to **import** them. Kids, general chores, kid chores, chore tokens (weights), $ per token (rates), banks, token banks, extra tokens and both times come across. Nothing old is changed or deleted.
+If the chores installer's helpers are found during setup, you're asked whether to **import** them. Kids, general chores, kid chores, chore weights, $ per token (rates), banks, token banks, extra tokens and both times come across. Nothing old is changed or deleted.
 
 After the import:
 1. In **Configure**, choose the approver phones.

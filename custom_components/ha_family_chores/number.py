@@ -21,15 +21,15 @@ from .manager import ChoresManager, gkey, kkey
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry,
                             add: AddConfigEntryEntitiesCallback) -> None:
     m: ChoresManager = entry.runtime_data
-    add([ReminderMinutes(m)])
+    add([ReminderMinutes(m)], config_subentry_id=m.settings_sub_id)
     for g in m.general.values():
-        add([Weight(m, gkey(g.slug), f"general_{g.slug}_tokens", f"{g.name} tokens", general_device(m))],
+        add([Weight(m, gkey(g.slug), f"general_{g.slug}_weight", f"{g.name} weight", general_device(m))],
             config_subentry_id=g.subentry_id)
     for slug, child in m.children.items():
         add([Rate(m, slug), Bank(m, slug), TokenBank(m, slug), Extra(m, slug), TransferAmount(m, slug)],
             config_subentry_id=child.subentry_id)
     for c, child in m.children.items():
-        add([Weight(m, kkey(chore.slug, c), f"{c}_{chore.slug}_tokens", f"{chore.name} tokens",
+        add([Weight(m, kkey(chore.slug, c), f"{m.ids(c)}_{chore.slug}_weight", f"{chore.name} weight",
                     child_chores_device(m, c))
              for chore in m.kid_chores_for(c)], config_subentry_id=child.subentry_id)
 
@@ -61,7 +61,7 @@ class _ChildNumber(ChoresEntity, NumberEntity):
 
     def __init__(self, m: ChoresManager, child: str) -> None:
         device = child_chores_device(m, child) if self.on_chores_device else child_device(m, child)
-        super().__init__(m, "number", f"{child}_{self.kind}", f"{child}_{self.kind}", self.label, device)
+        super().__init__(m, "number", f"{m.ids(child)}_{self.kind}", f"{child}_{self.kind}", self.label, device)
         self.child = child
 
 
@@ -111,7 +111,7 @@ class TokenBank(_ChildNumber):
 
     def __init__(self, m: ChoresManager, child: str) -> None:
         super().__init__(m, child)
-        self.entity_id = f"number.family_chores_{child}_token_bank"
+        self.entity_id = f"number.family_chores_{m.ids(child)}_token_bank"
 
     @property
     def native_value(self) -> float:
@@ -135,7 +135,7 @@ class Extra(_ChildNumber):
 
     def __init__(self, m: ChoresManager, child: str) -> None:
         super().__init__(m, child)
-        self.entity_id = f"number.family_chores_{child}_extra_tokens"
+        self.entity_id = f"number.family_chores_{m.ids(child)}_extra_tokens"
 
     @property
     def native_value(self) -> float:

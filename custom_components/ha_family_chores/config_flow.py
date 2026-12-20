@@ -17,13 +17,18 @@ from homeassistant.config_entries import (
     SubentryFlowResult,
 )
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import label_registry as lr
 from homeassistant.helpers import selector
 from homeassistant.util import slugify
 
 from .const import (
     ALL_KIDS,
+    CONF_APPLY_ALL,
+    CONF_CHANGE_IDS,
     CONF_CHORES,
+    CONF_ID_PART,
+    CONF_NUMBER,
     CONF_ICON,
     CONF_KIDS,
     CONF_NAME,
@@ -46,6 +51,9 @@ from .const import (
     SUB_CHILD,
     SUB_GENERAL,
     SUB_KID_CHORES,
+    SUB_SETTINGS,
+    TITLES,
+    child_title,
 )
 
 RESERVED = {"general", "pay", "payout", "approval", "approved", "reminder", "require", "only", "auto",
@@ -118,18 +126,21 @@ def find_old_setup(hass: HomeAssistant) -> dict[str, Any] | None:
             seed[key] = st.state
 
     subs: list[ConfigSubentryData] = []
-    for kid, name in kids.items():
+    for n, (kid, name) in enumerate(kids.items(), 1):
         rate = seed["rates"].get(kid, 0.10)
-        subs.append(ConfigSubentryData(subentry_type=SUB_CHILD, title=name, unique_id=f"{SUB_CHILD}_{kid}",
-                                       data={CONF_NAME: name, CONF_SLUG: kid,
+        subs.append(ConfigSubentryData(subentry_type=SUB_CHILD, title=child_title(n, name),
+                                       unique_id=f"{SUB_CHILD}_{kid}",
+                                       data={CONF_NAME: name, CONF_SLUG: kid, CONF_ID_PART: kid, CONF_NUMBER: n,
                                              CONF_RATE_CENTS: round(rate * 100, 2), CONF_START_BANK: 0}))
-    subs.append(ConfigSubentryData(subentry_type=SUB_GENERAL, title="General Chores", unique_id=SUB_GENERAL,
+    subs.append(ConfigSubentryData(subentry_type=SUB_SETTINGS, title=TITLES[SUB_SETTINGS], unique_id=SUB_SETTINGS,
+                                   data={}))
+    subs.append(ConfigSubentryData(subentry_type=SUB_GENERAL, title=TITLES[SUB_GENERAL], unique_id=SUB_GENERAL,
                                    data={CONF_CHORES: general}))
     kid_list = []
     for c in kid_chores.values():
         who = [ALL_KIDS] if set(c["kids"]) == set(kids) else c["kids"]
         kid_list.append({k: v for k, v in c.items() if k != "kids"} | {CONF_KIDS: who})
-    subs.append(ConfigSubentryData(subentry_type=SUB_KID_CHORES, title="Kid Chores", unique_id=SUB_KID_CHORES,
+    subs.append(ConfigSubentryData(subentry_type=SUB_KID_CHORES, title=TITLES[SUB_KID_CHORES], unique_id=SUB_KID_CHORES,
                                    data={CONF_CHORES: kid_list}))
     return {"subentries": subs, "seed": seed, "kids": kids, "general": len(general), "kid_chores": len(kid_chores),
             "bank": sum(seed["bank"].values())}
@@ -175,25 +186,30 @@ class FamilyChoresConfigFlow(ConfigFlow, domain=DOMAIN):
     @classmethod
     @callback
     def async_get_supported_subentry_types(cls, config_entry: ConfigEntry) -> dict[str, type[ConfigSubentryFlow]]:
-        return {SUB_CHILD: ChildFlow, SUB_GENERAL: GeneralChoresFlow, SUB_KID_CHORES: KidChoresFlow}
+        return {SUB_SETTINGS: SettingsFlow, SUB_GENERAL: GeneralChoresFlow, SUB_KID_CHORES: KidChoresFlow,
+                SUB_CHILD: ChildFlow}
 
 
 # ── Configure → notifications ───────────────────────────────────────────
 PHONES = selector.DeviceSelector(selector.DeviceSelectorConfig(integration="mobile_app", multiple=True))
 
 
+def notifications_schema(o: dict[str, Any]) -> vol.Schema:
+    return vol.Schema({
+        vol.Optional(OPT_APPROVERS, default=o.get(OPT_APPROVERS, [])): PHONES,
+        vol.Optional(OPT_ANSWER_RECIPIENTS, default=o.get(OPT_ANSWER_RECIPIENTS, [])): PHONES,
+        vol.Required(OPT_TITLE, default=o.get(OPT_TITLE, DEFAULT_TITLE)): str,
+        vol.Required(OPT_MESSAGE, default=o.get(OPT_MESSAGE, DEFAULT_MESSAGE)): str,
+        vol.Required(OPT_SUMMARY, default=o.get(OPT_SUMMARY, False)): bool,
+    })
+
+
 class NotificationsFlow(OptionsFlow):
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         if user_input is not None:
             return self.async_create_entry(data=user_input)
-        o = self.config_entry.options
-        return self.async_show_form(step_id="init", data_schema=vol.Schema({
-            vol.Optional(OPT_APPROVERS, default=o.get(OPT_APPROVERS, [])): PHONES,
-            vol.Optional(OPT_ANSWER_RECIPIENTS, default=o.get(OPT_ANSWER_RECIPIENTS, [])): PHONES,
-            vol.Required(OPT_TITLE, default=o.get(OPT_TITLE, DEFAULT_TITLE)): str,
-            vol.Required(OPT_MESSAGE, default=o.get(OPT_MESSAGE, DEFAULT_MESSAGE)): str,
-            vol.Required(OPT_SUMMARY, default=o.get(OPT_SUMMARY, False)): bool,
-        }), description_placeholders={"totals": "{totals}"})
+        return self.async_show_form(step_id="init", data_schema=notifications_schema(dict(self.config_entry.options)),
+                                    description_placeholders={"totals": "{totals}"})
 
 
 # ── Subentry flows ──────────────────────────────────────────────────────
@@ -217,24 +233,62 @@ class _Base(ConfigSubentryFlow):
                 for s in entry.subentries.values() if s.subentry_type == SUB_CHILD]
 
 
+class SettingsFlow(_Base):
+    """The fixed "1. General Settings" entry: its gear opens the notification settings."""
+
+    kind = SUB_SETTINGS
+
+    async def async_step_user(self, user_input: dict[str, Any] | None = None) -> SubentryFlowResult:
+        if any(s.subentry_type == self.kind for s in self._get_entry().subentries.values()):
+            return self.async_abort(reason="already_configured")
+        return self.async_create_entry(title=TITLES[SUB_SETTINGS], unique_id=SUB_SETTINGS, data={})
+
+    async def async_step_reconfigure(self, user_input: dict[str, Any] | None = None) -> SubentryFlowResult:
+        entry = self._get_entry()
+        if user_input is not None:
+            self.hass.config_entries.async_update_entry(entry, options={**entry.options, **user_input})
+            return self.async_abort(reason="reconfigure_successful")
+        return self.async_show_form(step_id="reconfigure", data_schema=notifications_schema(dict(entry.options)),
+                                    description_placeholders={"totals": "{totals}"})
+
+
+KID_NUMBER = selector.NumberSelector(selector.NumberSelectorConfig(min=1, max=9, step=1,
+                                                                   mode=selector.NumberSelectorMode.BOX))
+
+
 class ChildFlow(_Base):
     kind = SUB_CHILD
 
+    def _numbers(self, ignore: str | None = None) -> set[int]:
+        return {int(s.data.get(CONF_NUMBER) or 0) for s in self._get_entry().subentries.values()
+                if s.subentry_type == SUB_CHILD and s.subentry_id != ignore}
+
+    def _id_parts(self, ignore: str | None = None) -> set[str]:
+        return {s.data.get(CONF_ID_PART) or s.data[CONF_SLUG] for s in self._get_entry().subentries.values()
+                if s.subentry_type == SUB_CHILD and s.subentry_id != ignore}
+
     async def async_step_user(self, user_input: dict[str, Any] | None = None) -> SubentryFlowResult:
         errors: dict[str, str] = {}
+        taken = self._numbers()
         if user_input is not None:
             name = user_input[CONF_NAME].strip()
             slug = slugify(name)
+            number = int(user_input[CONF_NUMBER])
             if not slug or slug in RESERVED:
                 errors[CONF_NAME] = "bad_name"
-            elif self._taken(slug):
+            elif self._taken(slug) or slug in self._id_parts():
                 errors[CONF_NAME] = "already_exists"
+            elif number in taken:
+                errors[CONF_NUMBER] = "number_taken"
             else:
-                return self.async_create_entry(title=name, unique_id=f"{SUB_CHILD}_{slug}", data={
-                    CONF_NAME: name, CONF_SLUG: slug, CONF_RATE_CENTS: float(user_input[CONF_RATE_CENTS]),
+                return self.async_create_entry(title=child_title(number, name), unique_id=f"{SUB_CHILD}_{slug}", data={
+                    CONF_NAME: name, CONF_SLUG: slug, CONF_ID_PART: slug, CONF_NUMBER: number,
+                    CONF_RATE_CENTS: float(user_input[CONF_RATE_CENTS]),
                     CONF_START_BANK: float(user_input.get(CONF_START_BANK, 0))})
+        next_free = next((i for i in range(1, 10) if i not in taken), 9)
         return self.async_show_form(step_id="user", errors=errors, data_schema=vol.Schema({
             vol.Required(CONF_NAME): NAME_SEL,
+            vol.Required(CONF_NUMBER, default=next_free): KID_NUMBER,
             vol.Required(CONF_RATE_CENTS, default=10): selector.NumberSelector(selector.NumberSelectorConfig(
                 min=0, max=1000, step=0.5, mode=selector.NumberSelectorMode.BOX, unit_of_measurement="¢")),
             vol.Required(CONF_START_BANK, default=0): selector.NumberSelector(selector.NumberSelectorConfig(
@@ -243,12 +297,50 @@ class ChildFlow(_Base):
 
     async def async_step_reconfigure(self, user_input: dict[str, Any] | None = None) -> SubentryFlowResult:
         sub = self._get_reconfigure_subentry()
+        entry = self._get_entry()
+        errors: dict[str, str] = {}
         if user_input is not None:
             name = user_input[CONF_NAME].strip() or sub.data[CONF_NAME]
-            return self.async_update_and_abort(self._get_entry(), sub, title=name,
-                                               data={**sub.data, CONF_NAME: name})
-        return self.async_show_form(step_id="reconfigure", data_schema=vol.Schema({
-            vol.Required(CONF_NAME, default=sub.data[CONF_NAME]): NAME_SEL}))
+            number = int(user_input[CONF_NUMBER])
+            old_part = sub.data.get(CONF_ID_PART) or sub.data[CONF_SLUG]
+            new_part = slugify(name) if user_input.get(CONF_CHANGE_IDS) else old_part
+            renames: dict[str, str] = {}
+            if number in self._numbers(ignore=sub.subentry_id):
+                errors[CONF_NUMBER] = "number_taken"
+            elif not new_part or new_part in RESERVED:
+                errors[CONF_NAME] = "bad_name"
+            elif new_part != old_part:
+                renames = self._planned_renames(entry, sub.subentry_id, old_part, new_part)
+                if new_part in self._id_parts(ignore=sub.subentry_id) or renames is None:
+                    errors[CONF_NAME] = "ids_taken"
+            if not errors:
+                ent_reg = er.async_get(self.hass)
+                for old, new in (renames or {}).items():
+                    ent_reg.async_update_entity(old, new_entity_id=new)
+                return self.async_update_and_abort(entry, sub, title=child_title(number, name), data={
+                    **sub.data, CONF_NAME: name, CONF_NUMBER: number, CONF_ID_PART: new_part})
+        return self.async_show_form(step_id="reconfigure", errors=errors, data_schema=vol.Schema({
+            vol.Required(CONF_NAME, default=sub.data[CONF_NAME]): NAME_SEL,
+            vol.Required(CONF_NUMBER, default=int(sub.data.get(CONF_NUMBER) or 1)): KID_NUMBER,
+            vol.Required(CONF_CHANGE_IDS, default=True): bool,
+        }))
+
+    def _planned_renames(self, entry: ConfigEntry, sub_id: str, old_part: str,
+                         new_part: str) -> dict[str, str] | None:
+        """Entity ID moves for this child's entities, or None if any new ID is already taken."""
+        ent_reg = er.async_get(self.hass)
+        old_prefix, new_prefix = f"family_chores_{old_part}_", f"family_chores_{new_part}_"
+        moves: dict[str, str] = {}
+        for ent in er.async_entries_for_config_entry(ent_reg, entry.entry_id):
+            if ent.config_subentry_id != sub_id:
+                continue
+            domain, obj = ent.entity_id.split(".", 1)
+            if obj.startswith(old_prefix):
+                moves[ent.entity_id] = f"{domain}.{new_prefix}{obj[len(old_prefix):]}"
+        for new in moves.values():
+            if ent_reg.async_get(new) or self.hass.states.get(new):
+                return None
+        return moves
 
 
 class _ChoreListFlow(_Base):
@@ -264,7 +356,7 @@ class _ChoreListFlow(_Base):
         # The entry is made automatically; the "+ Add" button only lands here if it already exists.
         if any(s.subentry_type == self.kind for s in self._get_entry().subentries.values()):
             return self.async_abort(reason="already_configured")
-        return self.async_create_entry(title=self.title_text, unique_id=self.kind, data={CONF_CHORES: []})
+        return self.async_create_entry(title=TITLES[self.kind], unique_id=self.kind, data={CONF_CHORES: []})
 
     def _chores(self) -> list[dict[str, Any]]:
         return [dict(c) for c in self._get_reconfigure_subentry().data.get(CONF_CHORES, [])]
@@ -332,13 +424,49 @@ class _ChoreListFlow(_Base):
                 chore[CONF_ICON] = user_input.get(CONF_ICON) or DEFAULT_ICON
                 if self.with_kids:
                     chore[CONF_KIDS] = [ALL_KIDS] if ALL_KIDS in kids else kids
+                if CONF_WEIGHT in user_input:
+                    self._set_weights(chore, float(user_input[CONF_WEIGHT]), user_input.get(CONF_APPLY_ALL, True))
                 return self._save(chores)
         schema = {vol.Required(CONF_NAME, default=chore[CONF_NAME]): NAME_SEL,
-                  vol.Optional(CONF_ICON, default=chore.get(CONF_ICON, DEFAULT_ICON)): ICON_SEL}
+                  vol.Optional(CONF_ICON, default=chore.get(CONF_ICON, DEFAULT_ICON)): ICON_SEL,
+                  vol.Required(CONF_WEIGHT, default=self._current_weight(chore)): WEIGHT_SEL}
         if self.with_kids:
+            schema[vol.Required(CONF_APPLY_ALL, default=True)] = bool
             schema[vol.Required(CONF_KIDS, default=list(chore.get(CONF_KIDS) or [ALL_KIDS]))] = self._kids_selector()
         return self.async_show_form(step_id="edit_chore", errors=errors, data_schema=vol.Schema(schema),
                                     description_placeholders={"chore": chore[CONF_NAME]})
+
+    def _manager(self):
+        return getattr(self._get_entry(), "runtime_data", None)
+
+    def _current_weight(self, chore: dict[str, Any]) -> float:
+        """General chores: the live weight (it may have been changed on the device). Kid chores: the default."""
+        m = self._manager()
+        if not self.with_kids and m is not None:
+            return m.weight(f"g:{chore[CONF_SLUG]}")
+        return float(chore.get(CONF_WEIGHT, 1))
+
+    def _set_weights(self, chore: dict[str, Any], weight: float, apply_all: bool) -> None:
+        """Save the new weight. Kid chores: the default, plus every kid's weight when apply_all is ticked;
+        unticked keeps each kid's current weight by pinning it before the default changes."""
+        m = self._manager()
+        slug = chore[CONF_SLUG]
+        if m is None:
+            chore[CONF_WEIGHT] = weight
+            return
+        if not self.with_kids:
+            chore[CONF_WEIGHT] = weight
+            m.data["weights"][f"g:{slug}"] = weight
+        else:
+            kids = list(m.children) if ALL_KIDS in (chore.get(CONF_KIDS) or [ALL_KIDS]) else chore[CONF_KIDS]
+            for kid in kids:
+                key = f"k:{slug}:{kid}"
+                if apply_all:
+                    m.data["weights"][key] = weight
+                elif key not in m.data["weights"]:
+                    m.data["weights"][key] = float(chore.get(CONF_WEIGHT, 1))
+            chore[CONF_WEIGHT] = weight
+        m.save()
 
     async def async_step_remove(self, user_input: dict[str, Any] | None = None) -> SubentryFlowResult:
         if user_input is not None:
@@ -348,10 +476,8 @@ class _ChoreListFlow(_Base):
 
 class GeneralChoresFlow(_ChoreListFlow):
     kind = SUB_GENERAL
-    title_text = "General Chores"
 
 
 class KidChoresFlow(_ChoreListFlow):
     kind = SUB_KID_CHORES
-    title_text = "Kid Chores"
     with_kids = True

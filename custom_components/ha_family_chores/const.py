@@ -4,7 +4,7 @@ from __future__ import annotations
 
 DOMAIN = "ha_family_chores"
 NAME = "HA Family Chores"
-VERSION = "0.1.3"
+VERSION = "0.1.4"
 PREFIX = "family_chores"          # every entity ID starts with this
 
 STORAGE_VERSION = 1
@@ -12,12 +12,24 @@ STORAGE_KEY = DOMAIN
 
 # Subentry types
 SUB_CHILD = "child"
+SUB_SETTINGS = "general_settings"  # one fixed entry holding the settings device (0.1.4)
 SUB_GENERAL = "general_chores"     # one fixed entry holding every general chore
 SUB_KID_CHORES = "kid_chores"      # one fixed entry holding every kid chore
 OLD_SUB_GENERAL = "general_chore"  # 0.1.0: one entry per chore (converted on startup)
 OLD_SUB_KID_CHORE = "kid_chore"
 ALL_KIDS = "all"
 CONF_CHORES = "chores"
+CONF_ID_PART = "id_part"          # the child's part of entity IDs (family_chores_<id_part>_…)
+CONF_NUMBER = "number"            # Kid 1–9: the order of the child rows
+CONF_CHANGE_IDS = "change_ids"
+CONF_APPLY_ALL = "apply_all"
+
+TITLES = {"general_settings": "1. General Settings", "general_chores": "2. General Chores",
+          "kid_chores": "3. Kid Chores"}
+
+
+def child_title(number: int, name: str) -> str:
+    return f"Kid {number} {name}"
 
 # Subentry data keys
 CONF_NAME = "name"

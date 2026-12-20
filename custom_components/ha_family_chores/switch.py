@@ -24,12 +24,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry,
         SettingSwitch(m, SET_REMINDER, "Reminder", "mdi:bell-ring-outline", True),
         SettingSwitch(m, SET_AUTO_PAYOUT, "Auto payout", "mdi:calendar-clock", False),
         ApprovedSwitch(m),
-    ])
+    ], config_subentry_id=m.settings_sub_id)
     for g in m.general.values():
         add([ChoreSwitch(m, gkey(g.slug), f"general_{g.slug}", g.name, g.icon, general_device(m))],
             config_subentry_id=g.subentry_id)
     for c, child in m.children.items():
-        add([ChoreSwitch(m, kkey(chore.slug, c), f"{c}_{chore.slug}", chore.name, chore.icon,
+        add([ChoreSwitch(m, kkey(chore.slug, c), f"{m.ids(c)}_{chore.slug}", chore.name, chore.icon,
                              child_chores_device(m, c))
              for chore in m.kid_chores_for(c)], config_subentry_id=child.subentry_id)
 

@@ -21,6 +21,8 @@ from homeassistant.util import slugify
 from .const import (
     ACTION_PREFIX,
     CONF_CHORES,
+    CONF_ID_PART,
+    CONF_NUMBER,
     ALL_KIDS,
     CONF_ICON,
     CONF_KIDS,
@@ -62,6 +64,7 @@ from .const import (
     SUB_CHILD,
     SUB_GENERAL,
     SUB_KID_CHORES,
+    SUB_SETTINGS,
 )
 
 _LOGGER = logging.getLogger(__name__)
@@ -69,11 +72,13 @@ _LOGGER = logging.getLogger(__name__)
 
 @dataclass
 class Child:
-    slug: str
+    slug: str            # internal key (storage, unique IDs) — never changes
     name: str
     subentry_id: str
     start_rate: float
     start_bank: float
+    id_part: str = ""    # entity IDs: family_chores_<id_part>_… (changes when renamed with Change IDs)
+    number: int = 0      # Kid 1–9
 
 
 @dataclass
@@ -123,13 +128,16 @@ class ChoresManager:
         self.children.clear()
         self.general.clear()
         self.kid_chores.clear()
-        self.general_sub_id = self.kid_sub_id = None
+        self.general_sub_id = self.kid_sub_id = self.settings_sub_id = None
         for sub in self.entry.subentries.values():
             d = sub.data
             if sub.subentry_type == SUB_CHILD:
                 self.children[d[CONF_SLUG]] = Child(
                     d[CONF_SLUG], d[CONF_NAME], sub.subentry_id,
-                    float(d.get(CONF_RATE_CENTS, 10)) / 100, float(d.get(CONF_START_BANK, 0)))
+                    float(d.get(CONF_RATE_CENTS, 10)) / 100, float(d.get(CONF_START_BANK, 0)),
+                    d.get(CONF_ID_PART) or d[CONF_SLUG], int(d.get(CONF_NUMBER) or 0))
+            elif sub.subentry_type == SUB_SETTINGS:
+                self.settings_sub_id = sub.subentry_id
             elif sub.subentry_type == SUB_GENERAL:
                 self.general_sub_id = sub.subentry_id
                 for c in d.get(CONF_CHORES) or []:
@@ -260,6 +268,11 @@ class ChoresManager:
         p = parse_time(self.setting(SET_PAYOUT_TIME))
         base = dt.datetime.combine(dt.date(2000, 1, 2), p)
         return (base - dt.timedelta(minutes=int(self.setting(SET_REMINDER_MINUTES)))).time()
+
+    def ids(self, child: str) -> str:
+        """The child's part of entity IDs."""
+        c = self.children.get(child)
+        return c.id_part if c else child
 
     # ── Settings ─────────────────────────────────────────────────────
     def setting(self, key: str) -> Any:

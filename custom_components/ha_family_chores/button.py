@@ -19,7 +19,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry,
     m: ChoresManager = entry.runtime_data
     add([ChoreButton(m, "send_approval_now", "Send approval now", "mdi:send-check", None),
          ChoreButton(m, "pay_now", "Pay now", "mdi:cash-fast", None),
-         ChoreButton(m, "reset_today", "Reset today", "mdi:restore", EntityCategory.CONFIG)])
+         ChoreButton(m, "reset_today", "Reset today", "mdi:restore", EntityCategory.CONFIG)],
+        config_subentry_id=m.settings_sub_id)
     for slug, child in m.children.items():
         add([TransferButton(m, slug)], config_subentry_id=child.subentry_id)
 
@@ -46,7 +47,7 @@ class TransferButton(ChoresEntity, ButtonEntity):
     _attr_icon = "mdi:bank-transfer-in"
 
     def __init__(self, m: ChoresManager, child: str) -> None:
-        super().__init__(m, "button", f"{child}_transfer_to_bank", f"{child}_transfer_to_bank", "Transfer to bank",
+        super().__init__(m, "button", f"{m.ids(child)}_transfer_to_bank", f"{child}_transfer_to_bank", "Transfer to bank",
                          child_device(m, child))
         self.child = child
 

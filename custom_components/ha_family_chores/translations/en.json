@@ -41,21 +41,26 @@
           "description": "They get every kid chore set to All kids. Cents per token is what each token is worth when you transfer tokens to their bank. The rate and bank are starting values; change them later on the child's device.",
           "data": {
             "name": "Name",
+            "number": "Kid number (1–9, sets the order on this page)",
             "rate_cents": "Cents per token (14 = $0.14)",
             "start_bank": "Starting bank"
           }
         },
         "reconfigure": {
-          "title": "Rename child",
-          "description": "Entity IDs stay the same so dashboards keep working.",
+          "title": "Edit child",
+          "description": "Kid number sets the order on this page. With Also change entity IDs, every entity of this child moves to the new name (e.g. switch.family_chores_faith_make_bed → switch.family_chores_faithy_make_bed); values and history stay, but dashboards, automations and templates that use the old IDs need updating.",
           "data": {
-            "name": "Name"
+            "name": "Name",
+            "number": "Kid number (1–9)",
+            "change_ids": "Also change entity IDs"
           }
         }
       },
       "error": {
         "bad_name": "That name can't be used.",
-        "already_exists": "There's already a child with that name."
+        "already_exists": "There's already a child with that name.",
+        "number_taken": "Another kid already has that number.",
+        "ids_taken": "Some of the new entity IDs are already in use (another child or entity has that name)."
       },
       "abort": {
         "reconfigure_successful": "Saved."
@@ -83,7 +88,7 @@
           "data": {
             "name": "Name",
             "icon": "Icon",
-            "weight": "Tokens"
+            "weight": "Weight (tokens)"
           }
         },
         "edit": {
@@ -94,10 +99,11 @@
         },
         "edit_chore": {
           "title": "Edit {chore}",
-          "description": "Change the tokens on the General Chores device.",
+          "description": "The chore's weight is the tokens every kid gets when it's checked.",
           "data": {
             "name": "Name",
-            "icon": "Icon"
+            "icon": "Icon",
+            "weight": "Weight (tokens)"
           }
         },
         "remove": {
@@ -139,7 +145,7 @@
           "data": {
             "name": "Name",
             "icon": "Icon",
-            "weight": "Tokens",
+            "weight": "Default weight (tokens)",
             "kids": "Kids"
           }
         },
@@ -151,11 +157,13 @@
         },
         "edit_chore": {
           "title": "Edit {chore}",
-          "description": "Untick a kid to remove the chore from them. Change the tokens on each child's device.",
+          "description": "Untick a kid to remove the chore from them. Default weight is what kids get when they're added to the chore; tick the box to also set it for every kid who has it now. Each kid's weight can still be changed on their Chores device.",
           "data": {
             "name": "Name",
             "icon": "Icon",
-            "kids": "Kids"
+            "kids": "Kids",
+            "weight": "Default weight (tokens)",
+            "apply_all": "Also set every kid's weight to this now"
           }
         },
         "remove": {
@@ -174,6 +182,31 @@
       "abort": {
         "reconfigure_successful": "Saved.",
         "already_configured": "Kid Chores is already set up — use its ⚙ to add, edit or remove chores."
+      }
+    },
+    "general_settings": {
+      "title": "General Settings",
+      "entry_type": "General Settings",
+      "initiate_flow": {
+        "user": "Add general settings",
+        "reconfigure": "Notifications"
+      },
+      "step": {
+        "reconfigure": {
+          "title": "Notifications",
+          "description": "Who gets the nightly approval request (with Yes and No buttons) and who's told the answer. In the message, {totals} becomes what each kid earned today in dollars, e.g. Trustin $0.84, Faith $1.20.",
+          "data": {
+            "approvers": "Approvers (get the request with Yes/No)",
+            "answer_recipients": "Tell about the answer (empty = the approvers)",
+            "title": "Request title",
+            "message": "Request message",
+            "summary": "Send a summary after each payout"
+          }
+        }
+      },
+      "abort": {
+        "reconfigure_successful": "Saved.",
+        "already_configured": "General Settings is already set up — use its ⚙ for the notifications."
       }
     }
   },

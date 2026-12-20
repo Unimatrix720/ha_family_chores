@@ -26,7 +26,7 @@ from .manager import ChoresManager, gkey, kkey
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry,
                             add: AddConfigEntryEntitiesCallback) -> None:
     m: ChoresManager = entry.runtime_data
-    add([Status(m), LastPayout(m)])
+    add([Status(m), LastPayout(m)], config_subentry_id=m.settings_sub_id)
     if m.general_sub_id:
         add([GeneralTokens(m)], config_subentry_id=m.general_sub_id)
     if m.kid_sub_id:
@@ -78,7 +78,7 @@ class _ChildSensor(ChoresEntity, SensorEntity):
 
     def __init__(self, m: ChoresManager, child: str) -> None:
         device = child_chores_device(m, child) if self.on_chores_device else child_device(m, child)
-        super().__init__(m, "sensor", f"{child}_{self.kind}", f"{child}_{self.kind}", self.label, device)
+        super().__init__(m, "sensor", f"{m.ids(child)}_{self.kind}", f"{child}_{self.kind}", self.label, device)
         self.child = child
 
 
@@ -91,7 +91,7 @@ class TokensToday(_ChildSensor):
 
     def __init__(self, m: ChoresManager, child: str) -> None:
         super().__init__(m, child)
-        self.entity_id = f"sensor.family_chores_{child}_tokens_today"
+        self.entity_id = f"sensor.family_chores_{m.ids(child)}_tokens_today"
 
     @property
     def native_value(self) -> float:
@@ -112,7 +112,7 @@ class Earnings(_ChildSensor):
 
     def __init__(self, m: ChoresManager, child: str) -> None:
         super().__init__(m, child)
-        self.entity_id = f"sensor.family_chores_{child}_earnings_today"
+        self.entity_id = f"sensor.family_chores_{m.ids(child)}_earnings_today"
 
     @property
     def native_value(self) -> float:

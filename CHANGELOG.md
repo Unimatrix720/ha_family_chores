@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.4
+- **Rows in order** on the integration page: **1. General Settings**, **2. General Chores**, **3. Kid Chores**, then **Kid 1 Trustin**, **Kid 2 Faith**, …. The settings device now has its own row, with its ⚙ opening the notifications. Add child / Edit child have a **Kid number** (1–9).
+- **Edit child → Also change entity IDs** (on by default): renaming a child moves all of their entity IDs to the new name, keeping values and history. Refused if the new IDs are taken.
+- **Default weight** for kid chores, editable in Edit, with **Also set every kid's weight to this now** (on by default). General chores get **Weight** in Edit.
+- The chore number entities are called **weight** again: "Mow Lawn weight", `number.family_chores_trustin_mow_lawn_weight` (was `…_tokens`). Renamed automatically on upgrade.
+
 ## 0.1.3
 - **Transfer to bank in dollars or tokens.** New **Transfer in** dropdown per child, with **Dollars** as the default. In Dollars mode, the Bank gets exactly the amount and the tokens taken are rounded up to a whole token. The `transfer_tokens` action takes `dollars` too.
 - **Transfer preview** sensor per child: the tokens that will be taken (Dollars mode) or the dollars that will be added (Tokens mode), plus whether there are enough tokens.

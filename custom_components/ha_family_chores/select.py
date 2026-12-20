@@ -25,7 +25,7 @@ class TransferIn(ChoresEntity, SelectEntity):
     _attr_options = list(OPTIONS)
 
     def __init__(self, m: ChoresManager, child: str) -> None:
-        super().__init__(m, "select", f"{child}_transfer_in", f"{child}_transfer_in", "Transfer in",
+        super().__init__(m, "select", f"{m.ids(child)}_transfer_in", f"{child}_transfer_in", "Transfer in",
                          child_device(m, child))
         self.child = child
 

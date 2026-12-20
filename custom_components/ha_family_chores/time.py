@@ -19,7 +19,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry,
                             add: AddConfigEntryEntitiesCallback) -> None:
     m: ChoresManager = entry.runtime_data
     add([ChoreTime(m, SET_APPROVAL_TIME, "Approval time", "mdi:bell-clock"),
-         ChoreTime(m, SET_PAYOUT_TIME, "Payout time", "mdi:cash-clock")])
+         ChoreTime(m, SET_PAYOUT_TIME, "Payout time", "mdi:cash-clock")], config_subentry_id=m.settings_sub_id)
 
 
 class ChoreTime(ChoresEntity, TimeEntity):
